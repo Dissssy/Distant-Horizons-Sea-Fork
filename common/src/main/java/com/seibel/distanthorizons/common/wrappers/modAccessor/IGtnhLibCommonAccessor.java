@@ -44,10 +44,7 @@ public interface IGtnhLibCommonAccessor extends IModAccessor
 	 */
 	void captureQuads(IBlockAccess world, int x, int y, int z, Block block, BiConsumer<QuadGeometry, EDhDirection> quadConsumer);
 	
-	/** 
-	 * @return true if the block has GTNHLib block properties that aren't derived from its meta (IE fence connections),
-	 * its block state is read again when rendering and never saved
-	 */
+	/** @return true if the block has GTNHLib block properties that aren't derived from its meta (IE fence connections or a flower pot's plant) */
 	boolean hasNonMetaBlockProperties(Block block, int meta);
 	
 	/** @return the block's GTNHLib block state in the format of {@code BlockState.fromString} */

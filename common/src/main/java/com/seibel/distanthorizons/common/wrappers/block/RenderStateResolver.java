@@ -36,21 +36,19 @@ import org.jetbrains.annotations.Nullable;
  */
 public class RenderStateResolver
 {
-	/** 
-	 * Blocks with block properties that aren't derived from their meta (IE fence connections)
-	 * get their block state from the LOD data when rendering. <br>
-	 * Except blocks with a tile entity, the LOD data doesn't have it.
-	 */
-	public static boolean needsResolve(Block block, int meta)
+	/** @return true if the block has block properties that aren't derived from its meta (IE fence connections) */
+	public static boolean hasNonMetaProperties(Block block, int meta)
 	{
-		if (block.hasTileEntity(meta))
-		{
-			return false;
-		}
-		
 		IGtnhLibCommonAccessor gtnhLib = ModAccessorInjector.INSTANCE.get(IGtnhLibCommonAccessor.class);
 		return gtnhLib != null && gtnhLib.hasNonMetaBlockProperties(block, meta);
 	}
+	
+	/** 
+	 * Blocks with a tile entity get their extra state when the chunk is read and it's saved, the LODs don't keep tile entities.
+	 * All others are resolved when rendering.
+	 */
+	public static boolean isSaved(Block block, int meta)
+	{ return block.hasTileEntity(meta) && hasNonMetaProperties(block, meta); }
 	
 	/** @return the block's GTNHLib block state, null without GTNHLib */
 	@Nullable

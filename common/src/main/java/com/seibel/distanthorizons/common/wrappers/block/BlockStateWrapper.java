@@ -220,6 +220,11 @@ public class BlockStateWrapper implements IBlockStateWrapper
 	@Nullable
 	private volatile ERenderResolve renderResolve = null;
 	#endif
+	#if MC_VER <= MC_1_7_10
+	/** see {@link #hasSavedExtraState}, null until it's first needed */
+	@Nullable
+	private volatile Boolean hasSavedExtraState = null;
+	#endif
 	/** indexed by {@link EDhDirection#faceIndex} */
 	private final boolean[] isFaceFullByFaceIndex = new boolean[6];
 	private final float maxHorizontalModelOffset;
@@ -1741,6 +1746,30 @@ public class BlockStateWrapper implements IBlockStateWrapper
 	
 	
 	
+	#if MC_VER <= MC_1_7_10
+	//=============//
+	// extra state //
+	//=============//
+	//region
+	
+	/** 
+	 * If the block's extra state is read when the chunk is read and saved with the LODs,
+	 * see {@link RenderStateResolver#isSaved}.
+	 */
+	public boolean hasSavedExtraState()
+	{
+		Boolean hasSavedExtraState = this.hasSavedExtraState;
+		if (hasSavedExtraState == null)
+		{
+			hasSavedExtraState = (this.blockState != null) && RenderStateResolver.isSaved(this.blockState.getBlock(), this.blockState.getMeta());
+			this.hasSavedExtraState = hasSavedExtraState;
+		}
+		return hasSavedExtraState;
+	}
+	
+	//endregion
+	#endif
+	
 	#if MC_VER <= MC_1_12_2
 	//========================//
 	// render state resolving //
@@ -1827,15 +1856,18 @@ public class BlockStateWrapper implements IBlockStateWrapper
 		return renderResolve;
 	}
 	#if MC_VER <= MC_1_7_10
-	/** Only blocks with GTNHLib block properties that aren't derived from their meta are resolved, see {@link RenderStateResolver#needsResolve} */
+	/** 
+	 * Only blocks with GTNHLib block properties that aren't derived from their meta are resolved,
+	 * except the ones whose extra state is saved, the LOD data doesn't have their tile entity
+	 */
 	private ERenderResolve probeRenderResolve()
 	{
-		if (this.blockState == null)
+		if (this.blockState == null || this.hasSavedExtraState())
 		{
 			return ERenderResolve.NONE;
 		}
 		
-		return RenderStateResolver.needsResolve(this.blockState.getBlock(), this.blockState.getMeta()) ? ERenderResolve.NEEDS_NEIGHBORS : ERenderResolve.NONE;
+		return RenderStateResolver.hasNonMetaProperties(this.blockState.getBlock(), this.blockState.getMeta()) ? ERenderResolve.NEEDS_NEIGHBORS : ERenderResolve.NONE;
 	}
 	#else
 	/** 
@@ -1988,6 +2020,15 @@ public class BlockStateWrapper implements IBlockStateWrapper
 		try
 		{
 			#if MC_VER <= MC_1_7_10
+			// the extra state is a GTNHLib block state string that can contain anything, so it's split off first
+			String extraState = null;
+			int extraStateSeparatorIndex = resourceStateString.indexOf(EXTRA_STATE_STRING_SEPARATOR);
+			if (extraStateSeparatorIndex != -1)
+			{
+				extraState = resourceStateString.substring(extraStateSeparatorIndex + EXTRA_STATE_STRING_SEPARATOR.length());
+				resourceStateString = resourceStateString.substring(0, extraStateSeparatorIndex);
+			}
+			
 			String metaString = null; // will be null if no meta was included
 			int stateSeparatorIndex = resourceStateString.indexOf(STATE_STRING_SEPARATOR);
 			if (stateSeparatorIndex != -1)
@@ -2016,7 +2057,13 @@ public class BlockStateWrapper implements IBlockStateWrapper
 					meta = Integer.parseInt(metaString);
 				}
 				
-				foundWrapper = fromBlockState(block, meta, levelWrapper);
+				// only saved extra states are kept, others are resolved again when rendering
+				if (!RenderStateResolver.isSaved(block, meta))
+				{
+					extraState = null;
+				}
+				
+				foundWrapper = fromBlockState(block, meta, extraState, levelWrapper);
 				return foundWrapper;
 			}
 			catch (Exception e)
