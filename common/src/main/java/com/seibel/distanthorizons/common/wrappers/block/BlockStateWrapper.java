@@ -1798,7 +1798,17 @@ public class BlockStateWrapper implements IBlockStateWrapper
 		
 		FakeBlockState fakeBlockState = (FakeBlockState) this.blockState;
 		LodBlockAccess blockAccess = new LodBlockAccess(lookup, fakeBlockState, blockX, blockY, blockZ);
-		String extraState = RenderStateResolver.getBlockStateString(blockAccess, blockX, blockY, blockZ);
+		String extraState;
+		try
+		{
+			extraState = RenderStateResolver.getBlockStateString(blockAccess, blockX, blockY, blockZ);
+		}
+		catch (Exception e)
+		{
+			LOGGER.warn("Reading the extra state failed for ["+this.serialString+"] with LOD data, its stored state is used instead. Error: ["+e.getMessage()+"].", e);
+			this.renderResolve = ERenderResolve.NEEDS_TE;
+			return this;
+		}
 		
 		// only this position is missing neighbors, IE diagonally across a section corner
 		if (blockAccess.readMissing)
