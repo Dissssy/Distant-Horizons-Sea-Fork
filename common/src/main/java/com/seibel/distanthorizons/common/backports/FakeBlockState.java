@@ -10,6 +10,7 @@ import com.seibel.distanthorizons.core.util.LodUtil;
 import com.seibel.distanthorizons.core.wrapperInterfaces.block.IBlockStateWrapper;
 import net.minecraft.block.Block;
 import net.minecraft.block.material.Material;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * Allows for smoother use of blocks in
@@ -21,7 +22,8 @@ public class FakeBlockState implements IBlockState
 	
 	public final Block block;
 	public final int meta;
-	/** also used as the hash code */
+	@Nullable
+	public final String extraState;
 	private final int idAndMeta;
 	
 	
@@ -32,10 +34,12 @@ public class FakeBlockState implements IBlockState
 	//region
 	
 	public FakeBlockState(Block block, int meta) { this(block, meta, Block.getIdFromBlock(block)); }
-	public FakeBlockState(Block block, int meta, int blockId)
+	public FakeBlockState(Block block, int meta, int blockId) { this(block, meta, blockId, null); }
+	public FakeBlockState(Block block, int meta, int blockId, @Nullable String extraState)
 	{
 		this.block = block;
 		this.meta = meta;
+		this.extraState = extraState;
 		this.idAndMeta = packIdAndMeta(blockId, meta);
 	}
 	
@@ -90,11 +94,12 @@ public class FakeBlockState implements IBlockState
 		
 		FakeBlockState that = (FakeBlockState) obj;
 		return this.meta == that.meta 
-			&& Objects.equals(this.block, that.block);
+			&& Objects.equals(this.block, that.block)
+			&& Objects.equals(this.extraState, that.extraState);
 	}
 	
 	@Override
-	public int hashCode() { return this.idAndMeta; }
+	public int hashCode() { return (31 * this.idAndMeta) + Objects.hashCode(this.extraState); }
 	public static int packIdAndMeta(int blockId, int meta) { return (blockId << 16) + meta; }
 	
 	//endregion

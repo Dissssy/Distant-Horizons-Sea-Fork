@@ -6,6 +6,10 @@ import com.seibel.distanthorizons.common.wrappers.modAccessor.IGtnhLibCommonAcce
 import com.seibel.distanthorizons.core.enums.EDhDirection;
 import com.seibel.distanthorizons.core.enums.MinecraftTextFormat;
 
+import com.gtnewhorizon.gtnhlib.blockstate.core.BlockPropertyTrait;
+import com.gtnewhorizon.gtnhlib.blockstate.core.BlockState;
+import com.gtnewhorizon.gtnhlib.blockstate.core.BlockStateFakeWorld;
+import com.gtnewhorizon.gtnhlib.blockstate.registry.BlockPropertyRegistry;
 import com.gtnewhorizon.gtnhlib.client.model.BlockRenderCapture;
 import com.gtnewhorizon.gtnhlib.client.model.WorldContext;
 import com.gtnewhorizon.gtnhlib.client.model.baked.BakedModel;
@@ -16,18 +20,51 @@ import com.gtnewhorizon.gtnhlib.util.AboveHotbarHUD;
 import net.minecraft.block.Block;
 import net.minecraft.client.renderer.texture.TextureAtlasSprite;
 import net.minecraft.world.IBlockAccess;
+import net.minecraft.world.biome.BiomeGenBase;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.function.BiConsumer;
 
 public class GtnhLibAccessor implements IGtnhLibCommonAccessor
 {
+	/** creating a world is expensive, so each thread reuses its own */
+	private static final ThreadLocal<BlockStateFakeWorld> BLOCK_STATE_FAKE_WORLD = ThreadLocal.withInitial(() -> new BlockStateFakeWorld(0, 0, 0, null));
+	
 	@Override
 	public String getModName() { return "gtnhlib"; }
 	
 	@Override
 	public void renderTextAboveHotbar(String text)
 	{ AboveHotbarHUD.renderTextAboveHotbar(MinecraftTextFormat.WHITE + text, 60, true, true); }
+	
+	@Override
+	public boolean hasNonMetaBlockProperties(Block block, int meta)
+	{
+		boolean[] found = { false };
+		BlockPropertyRegistry.getPossibleProperties(block, meta, property ->
+		{
+			if (!property.hasTrait(BlockPropertyTrait.OnlyNeedsMeta))
+			{
+				found[0] = true;
+			}
+		});
+		return found[0];
+	}
+	
+	@Override
+	public String getBlockStateString(IBlockAccess world, int x, int y, int z)
+	{ return BlockPropertyRegistry.getBlockState(world, x, y, z).toString(); }
+	
+	@Override
+	public IBlockAccess createBlockStateFakeWorld(int x, int y, int z, int meta, String blockStateString, @Nullable BiomeGenBase biome)
+	{
+		BlockStateFakeWorld world = BLOCK_STATE_FAKE_WORLD.get();
+		world.reset(x, y, z, biome);
+		BlockState.fromString(null, blockStateString).place(world, x, y, z, 0);
+		// GTNHLib places the block with meta 0, IE mossy walls would turn into cobblestone ones
+		world.setBlockMetadataWithNotify(x, y, z, meta, 0);
+		return world;
+	}
 	
 	@Override
 	public void captureQuads(IBlockAccess world, int x, int y, int z, Block block, BiConsumer<QuadGeometry, EDhDirection> quadConsumer)

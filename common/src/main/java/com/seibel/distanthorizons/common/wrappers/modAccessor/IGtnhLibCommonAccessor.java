@@ -26,6 +26,8 @@ import com.seibel.distanthorizons.common.wrappers.block.QuadGeometry;
 import com.seibel.distanthorizons.core.enums.EDhDirection;
 import net.minecraft.block.Block;
 import net.minecraft.world.IBlockAccess;
+import net.minecraft.world.biome.BiomeGenBase;
+import org.jetbrains.annotations.Nullable;
 import java.util.function.BiConsumer;
 #endif
 
@@ -41,5 +43,23 @@ public interface IGtnhLibCommonAccessor extends IModAccessor
 	 * Quads without a sprite are skipped.
 	 */
 	void captureQuads(IBlockAccess world, int x, int y, int z, Block block, BiConsumer<QuadGeometry, EDhDirection> quadConsumer);
+	
+	/** 
+	 * @return true if the block has GTNHLib block properties that aren't derived from its meta (IE fence connections),
+	 * its block state is read again when rendering and never saved
+	 */
+	boolean hasNonMetaBlockProperties(Block block, int meta);
+	
+	/** @return the block's GTNHLib block state in the format of {@code BlockState.fromString} */
+	String getBlockStateString(IBlockAccess world, int x, int y, int z);
+	
+	/**
+	 * Only valid until the next call on the same thread.
+	 * 
+	 * @param meta the block's meta, GTNHLib doesn't place it
+	 * @param blockStateString what {@link #getBlockStateString} returned
+	 * @return a world only containing the block and what its block state places around it
+	 */
+	IBlockAccess createBlockStateFakeWorld(int x, int y, int z, int meta, String blockStateString, @Nullable BiomeGenBase biome);
 	#endif
 }
