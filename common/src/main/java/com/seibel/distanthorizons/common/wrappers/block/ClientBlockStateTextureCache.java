@@ -166,7 +166,20 @@ public class ClientBlockStateTextureCache
 	}
 	
 	public static DhBlockModelQuad[] getModel(BlockStateWrapper blockStateWrapper)
-	{ return MODELS_BY_BLOCK_WRAPPER.computeIfAbsent(blockStateWrapper, ClientBlockStateTextureCache::bakeModel); }
+	{
+		DhBlockModelQuad[] model = MODELS_BY_BLOCK_WRAPPER.get(blockStateWrapper);
+		if (model == null)
+		{
+			// baked outside the map, baking takes BAKE_LOCK, which texture baking holds while it reads models
+			model = bakeModel(blockStateWrapper);
+			DhBlockModelQuad[] existingModel = MODELS_BY_BLOCK_WRAPPER.putIfAbsent(blockStateWrapper, model);
+			if (existingModel != null)
+			{
+				model = existingModel;
+			}
+		}
+		return model;
+	}
 	
 	/** Faces without quads on their side use the unculled ones */
 	public static boolean isFaceTinted(BlockStateWrapper blockStateWrapper, EDhDirection direction)
