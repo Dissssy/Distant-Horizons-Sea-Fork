@@ -40,8 +40,6 @@ import com.seibel.distanthorizons.common.backports.FakeBlockState;
 import net.minecraft.world.chunk.storage.ExtendedBlockStorage;
 import com.seibel.distanthorizons.common.wrappers.block.RenderStateResolver;
 import com.seibel.distanthorizons.common.wrappers.block.ChunkBlockAccess;
-import net.minecraft.tileentity.TileEntity;
-import net.minecraft.world.ChunkPosition;
 #elif MC_VER <= MC_1_12_2
 import net.minecraft.block.state.IBlockState;
 import net.minecraft.util.math.BlockPos;
@@ -148,8 +146,11 @@ public class ChunkWrapper implements IChunkWrapper
 	
 	#if MC_VER <= MC_1_7_10
 	private final BiomeGenBase[] biomeList;
-	/** copied when the wrapper is created, the chunk's own map is changed on the server thread */
-	private final HashMap<ChunkPosition, TileEntity> tileEntityByPos;
+	/** 
+	 * The extra block states are read from it, with the tile entities copied when the wrapper is created,
+	 * the chunk's own map is changed on the server thread
+	 */
+	private final ChunkBlockAccess chunkBlockAccess;
 	#endif
 	
 	
@@ -176,7 +177,7 @@ public class ChunkWrapper implements IChunkWrapper
 		#if MC_VER <= MC_1_7_10
 		this.chunkPos = new DhChunkPos(chunk.xPosition, chunk.zPosition);
 		this.biomeList = fillBiomeMap(chunk);
-		this.tileEntityByPos = new HashMap<>(chunk.chunkTileEntityMap);
+		this.chunkBlockAccess = new ChunkBlockAccess(chunk, new HashMap<>(chunk.chunkTileEntityMap));
 		#elif MC_VER <= MC_1_21_11
 		this.chunkPos = new DhChunkPos(chunk.getPos().x, chunk.getPos().z);
 		#else
@@ -201,7 +202,7 @@ public class ChunkWrapper implements IChunkWrapper
         
 		#if MC_VER <= MC_1_7_10
 		this.biomeList = that.biomeList;
-		this.tileEntityByPos = that.tileEntityByPos;
+		this.chunkBlockAccess = that.chunkBlockAccess;
         #else
         this.chunkCache = that.chunkCache;
         #endif
@@ -683,9 +684,9 @@ public class ChunkWrapper implements IChunkWrapper
 	
 	#if MC_VER <= MC_1_7_10
 	/** 
-	 * Adds the extra block state of blocks with a tile entity (IE a flower pot's plant),
-	 * the LODs don't keep tile entities so it's read from the chunk and saved with them. <br>
-	 * All others only get it when rendering, from their surroundings in the LODs.
+	 * Adds the extra block state, read from the chunk and saved with the LODs,
+	 * like 1.12.2's getActualState, see {@link RenderStateResolver#isSaved}. <br>
+	 * Outside the chunk is air, blocks reading their neighbors are resolved again when rendering.
 	 */
 	private BlockStateWrapper addSavedExtraState(BlockStateWrapper wrapper, int relX, int relY, int relZ)
 	{
@@ -697,7 +698,7 @@ public class ChunkWrapper implements IChunkWrapper
 		FakeBlockState blockState = (FakeBlockState) wrapper.blockState;
 		int blockX = this.chunkPos.getMinBlockX() + relX;
 		int blockZ = this.chunkPos.getMinBlockZ() + relZ;
-		String extraState = RenderStateResolver.getBlockStateString(new ChunkBlockAccess(this.chunk, this.tileEntityByPos), blockX, relY, blockZ);
+		String extraState = RenderStateResolver.getBlockStateString(this.chunkBlockAccess, blockX, relY, blockZ);
 		return BlockStateWrapper.fromBlockState(blockState.block, blockState.meta, extraState, this.wrappedLevel);
 	}
 	#endif

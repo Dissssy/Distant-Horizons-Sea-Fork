@@ -44,11 +44,16 @@ public class RenderStateResolver
 	}
 	
 	/** 
-	 * Blocks with a tile entity get their extra state when the chunk is read and it's saved, the LODs don't keep tile entities.
-	 * All others are resolved when rendering.
+	 * Like 1.12.2's getActualState every extra state is read when the chunk is read and saved,
+	 * so it's exact for everything inside the chunk (IE a double plant's lower half or a flower pot's plant). <br>
+	 * Blocks without a tile entity are also resolved again when rendering, with their neighbors from the LOD data.
 	 */
 	public static boolean isSaved(Block block, int meta)
-	{ return block.hasTileEntity(meta) && hasNonMetaProperties(block, meta); }
+	{ return hasNonMetaProperties(block, meta); }
+	
+	/** The LOD data doesn't have tile entities, blocks with one keep their saved extra state. */
+	public static boolean needsRenderResolve(Block block, int meta)
+	{ return !block.hasTileEntity(meta) && hasNonMetaProperties(block, meta); }
 	
 	/** @return the block's GTNHLib block state, null without GTNHLib */
 	@Nullable
@@ -67,7 +72,9 @@ public class RenderStateResolver
 	
 	/**
 	 * The world the block state is shown in. <br>
-	 * States with a GTNHLib block state get GTNHLib's fake world with it placed into it,
+	 * States with an extra state or block properties that aren't derived from their meta get GTNHLib's fake world
+	 * with the block state placed into it (without an extra state the one it has with nothing around it,
+	 * IE a lone double plant top gets a lower half),
 	 * all others the given fake world, updated for them.
 	 */
 	public static IBlockAccess getWorld(
@@ -76,9 +83,9 @@ public class RenderStateResolver
 		FakeBlockState blockState)
 	{
 		IGtnhLibCommonAccessor gtnhLib = ModAccessorInjector.INSTANCE.get(IGtnhLibCommonAccessor.class);
-		if (gtnhLib != null && blockState.extraState != null)
+		if (gtnhLib != null && (blockState.extraState != null || gtnhLib.hasNonMetaBlockProperties(blockState.block, blockState.meta)))
 		{
-			return gtnhLib.createBlockStateFakeWorld(x, y, z, blockState.meta, blockState.extraState, biome);
+			return gtnhLib.createBlockStateFakeWorld(x, y, z, blockState.block, blockState.meta, blockState.extraState, biome);
 		}
 		
 		fakeWorld.update(realWorld, biome, x, y, z, blockState);

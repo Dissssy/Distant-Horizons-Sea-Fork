@@ -1860,18 +1860,15 @@ public class BlockStateWrapper implements IBlockStateWrapper
 		return renderResolve;
 	}
 	#if MC_VER <= MC_1_7_10
-	/** 
-	 * Only blocks with GTNHLib block properties that aren't derived from their meta are resolved,
-	 * except the ones whose extra state is saved, the LOD data doesn't have their tile entity
-	 */
+	/** see {@link RenderStateResolver#needsRenderResolve} */
 	private ERenderResolve probeRenderResolve()
 	{
-		if (this.blockState == null || this.hasSavedExtraState())
+		if (this.blockState == null)
 		{
 			return ERenderResolve.NONE;
 		}
 		
-		return RenderStateResolver.hasNonMetaProperties(this.blockState.getBlock(), this.blockState.getMeta()) ? ERenderResolve.NEEDS_NEIGHBORS : ERenderResolve.NONE;
+		return RenderStateResolver.needsRenderResolve(this.blockState.getBlock(), this.blockState.getMeta()) ? ERenderResolve.NEEDS_NEIGHBORS : ERenderResolve.NONE;
 	}
 	#else
 	/** 

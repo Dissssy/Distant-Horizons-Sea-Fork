@@ -56,10 +56,10 @@ public interface IGtnhLibCommonAccessor extends IModAccessor
 	/**
 	 * Only valid until the next call on the same thread.
 	 * 
-	 * @param meta the block's meta, GTNHLib doesn't place it
-	 * @param blockStateString what {@link #getBlockStateString} returned
+	 * @param blockStateString what {@link #getBlockStateString} returned,
+	 * null to use the block's state with nothing around it, IE for states that weren't resolved
 	 * @return a world only containing the block and what its block state places around it
 	 */
-	IBlockAccess createBlockStateFakeWorld(int x, int y, int z, int meta, String blockStateString, @Nullable BiomeGenBase biome);
+	IBlockAccess createBlockStateFakeWorld(int x, int y, int z, Block block, int meta, @Nullable String blockStateString, @Nullable BiomeGenBase biome);
 	#endif
 }

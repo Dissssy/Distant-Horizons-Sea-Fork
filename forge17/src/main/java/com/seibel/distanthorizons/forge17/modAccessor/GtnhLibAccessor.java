@@ -60,13 +60,20 @@ public class GtnhLibAccessor implements IGtnhLibCommonAccessor
 	{ return BlockPropertyRegistry.isOutdated(block, meta, blockStateString); }
 	
 	@Override
-	public IBlockAccess createBlockStateFakeWorld(int x, int y, int z, int meta, String blockStateString, @Nullable BiomeGenBase biome)
+	public IBlockAccess createBlockStateFakeWorld(int x, int y, int z, Block block, int meta, @Nullable String blockStateString, @Nullable BiomeGenBase biome)
 	{
 		BlockStateFakeWorld world = BLOCK_STATE_FAKE_WORLD.get();
 		world.reset(x, y, z, biome);
-		BlockState.fromString(null, blockStateString).place(world, x, y, z, 0);
-		// GTNHLib places the block with meta 0, IE mossy walls would turn into cobblestone ones
-		world.setBlockMetadataWithNotify(x, y, z, meta, 0);
+		if (blockStateString == null)
+		{
+			// the block's state with nothing around it, its properties fill in what it needs to render
+			world.setBlock(x, y, z, block, meta, 0);
+			BlockPropertyRegistry.getBlockState(world, x, y, z).place(world, x, y, z, 0);
+		}
+		else
+		{
+			BlockState.fromString(null, blockStateString).place(world, x, y, z, 0);
+		}
 		return world;
 	}
 	
