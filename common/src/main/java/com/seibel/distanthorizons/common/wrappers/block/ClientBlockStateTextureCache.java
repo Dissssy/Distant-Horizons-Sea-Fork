@@ -342,8 +342,12 @@ public class ClientBlockStateTextureCache
 			FakeWorld fakeWorld = new FakeWorld();
 			fakeWorld.update(MC.theWorld, BiomeGenBase.plains, 0, 0, 0, (FakeBlockState) blockStateWrapper.blockState);
 			
-			gtnhLib.captureQuads(fakeWorld, 0, 0, 0, block,
-				(geometry, cullDirection) -> addModelQuad(geometry, cullDirection, true, modelQuads, textureBySprite));
+			gtnhLib.captureQuads(fakeWorld, 0, 0, 0, block, (geometry, cullDirection) ->
+			{
+				// vanilla only uses ambient occlusion where it also shades
+				boolean ambientOcclusion = (geometry.shadeDirectionOverride == null);
+				addModelQuad(geometry, cullDirection, ambientOcclusion, modelQuads, textureBySprite);
+			});
 		}
 		catch (Exception bakeError)
 		{
