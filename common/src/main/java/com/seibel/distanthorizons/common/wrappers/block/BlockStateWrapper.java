@@ -143,6 +143,10 @@ public class BlockStateWrapper implements IBlockStateWrapper
     public static final ConcurrentHashMap<BlockState, BlockStateWrapper> WRAPPER_BY_BLOCK_STATE = new ConcurrentHashMap<>();
 	#endif
     public static final ConcurrentHashMap<String, BlockStateWrapper> WRAPPER_BY_RESOURCE_LOCATION = new ConcurrentHashMap<>();
+	#if MC_VER <= MC_1_7_10
+	/** see {@link #isSerialOutdated}, GTNHLib's properties don't change after startup */
+	private static final ConcurrentHashMap<String, Boolean> OUTDATED_BY_RESOURCE_LOCATION = new ConcurrentHashMap<>();
+	#endif
 	
 	
 	/** keep track of broken blocks so we don't log every time */
@@ -1994,6 +1998,56 @@ public class BlockStateWrapper implements IBlockStateWrapper
 			return BlockStateWrapper.AIR;
 		}
 	}
+	
+	/** 
+	 * @return true if the block got a saved extra state since the string was saved,
+	 *         or properties were added to it
+	 */
+	public static boolean isSerialOutdated(String resourceStateString, ILevelWrapper levelWrapper)
+	{
+		#if MC_VER <= MC_1_7_10
+		return OUTDATED_BY_RESOURCE_LOCATION.computeIfAbsent(resourceStateString, serial -> computeSerialOutdated(serial, levelWrapper));
+		#else
+		return false;
+		#endif
+	}
+	#if MC_VER <= MC_1_7_10
+	private static boolean computeSerialOutdated(String resourceStateString, ILevelWrapper levelWrapper)
+	{
+		BlockStateWrapper wrapper = deserializeOrDefault(resourceStateString, levelWrapper);
+		if (wrapper.blockState == null)
+		{
+			// air or unknown blocks don't have extra states
+			return false;
+		}
+		if (!wrapper.hasSavedExtraState())
+		{
+			// an extra state that's no longer saved is dropped when deserializing, 
+			// so the block is the same as a newly built one
+			return false;
+		}
+		
+		int extraStateSeparatorIndex = resourceStateString.indexOf(EXTRA_STATE_STRING_SEPARATOR);
+		if (extraStateSeparatorIndex == -1)
+		{
+			// saved before the block had a saved extra state
+			return true;
+		}
+		
+		FakeBlockState blockState = (FakeBlockState) wrapper.blockState;
+		String extraState = resourceStateString.substring(extraStateSeparatorIndex + EXTRA_STATE_STRING_SEPARATOR.length());
+		try
+		{
+			return RenderStateResolver.isOutdated(blockState.block, blockState.meta, extraState);
+		}
+		catch (Exception e)
+		{
+			// building it again replaces it with a readable one
+			LOGGER.warn("Unable to read the extra state of ["+resourceStateString+"], its LODs will be built again. Error: ["+e.getMessage()+"].", e);
+			return true;
+		}
+	}
+	#endif
 	
 	/** will only work if a level is currently loaded */
 	public static BlockStateWrapper deserialize(String resourceStateString, ILevelWrapper levelWrapper) throws IOException

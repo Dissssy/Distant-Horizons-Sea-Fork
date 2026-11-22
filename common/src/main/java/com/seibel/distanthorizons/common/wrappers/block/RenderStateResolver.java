@@ -58,6 +58,13 @@ public class RenderStateResolver
 		return (gtnhLib != null) ? gtnhLib.getBlockStateString(world, x, y, z) : null;
 	}
 	
+	/** @return true if the block got GTNHLib properties since the extra state was read */
+	public static boolean isOutdated(Block block, int meta, String extraState)
+	{
+		IGtnhLibCommonAccessor gtnhLib = ModAccessorInjector.INSTANCE.get(IGtnhLibCommonAccessor.class);
+		return gtnhLib != null && gtnhLib.isBlockStateOutdated(block, meta, extraState);
+	}
+	
 	/**
 	 * The world the block state is shown in. <br>
 	 * States with a GTNHLib block state get GTNHLib's fake world with it placed into it,

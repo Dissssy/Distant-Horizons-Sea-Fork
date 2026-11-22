@@ -50,6 +50,9 @@ public interface IGtnhLibCommonAccessor extends IModAccessor
 	/** @return the block's GTNHLib block state in the format of {@code BlockState.fromString} */
 	String getBlockStateString(IBlockAccess world, int x, int y, int z);
 	
+	/** @return true if the block got GTNHLib properties since {@code blockStateString} was read */
+	boolean isBlockStateOutdated(Block block, int meta, String blockStateString);
+	
 	/**
 	 * Only valid until the next call on the same thread.
 	 * 

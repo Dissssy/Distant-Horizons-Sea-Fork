@@ -56,6 +56,10 @@ public class GtnhLibAccessor implements IGtnhLibCommonAccessor
 	{ return BlockPropertyRegistry.getBlockState(world, x, y, z).toString(); }
 	
 	@Override
+	public boolean isBlockStateOutdated(Block block, int meta, String blockStateString)
+	{ return BlockPropertyRegistry.isOutdated(block, meta, blockStateString); }
+	
+	@Override
 	public IBlockAccess createBlockStateFakeWorld(int x, int y, int z, int meta, String blockStateString, @Nullable BiomeGenBase biome)
 	{
 		BlockStateFakeWorld world = BLOCK_STATE_FAKE_WORLD.get();
