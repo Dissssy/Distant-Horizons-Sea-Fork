@@ -759,13 +759,15 @@ public class ClientBlockStateTextureCache
 	 */
 	private static boolean rasterizeQuad(QuadGeometry geometry, int[] pixels)
 	{
-		boolean anyPixelDrawn = rasterizeTriangle(geometry, 0, 1, 2, pixels);
-		anyPixelDrawn |= rasterizeTriangle(geometry, 0, 2, 3, pixels);
+		// pixels on the shared diagonal are only drawn once
+		boolean[] drawnPixels = new boolean[pixels.length];
+		boolean anyPixelDrawn = rasterizeTriangle(geometry, 0, 1, 2, pixels, drawnPixels);
+		anyPixelDrawn |= rasterizeTriangle(geometry, 0, 2, 3, pixels, drawnPixels);
 		return anyPixelDrawn;
 	}
 	
 	/** @return true if at least one pixel was drawn */
-	private static boolean rasterizeTriangle(QuadGeometry geometry, int vertexIndexA, int vertexIndexB, int vertexIndexC, int[] pixels)
+	private static boolean rasterizeTriangle(QuadGeometry geometry, int vertexIndexA, int vertexIndexB, int vertexIndexC, int[] pixels, boolean[] drawnPixels)
 	{
 		// face space positions, in the range [0,1] for anything on the face
 		float faceAU = geometry.faceUByVertex[vertexIndexA];
@@ -819,6 +821,12 @@ public class ClientBlockStateTextureCache
 					continue;
 				}
 				
+				int pixelIndex = (pixelV * TEXTURE_WIDTH_AND_HEIGHT) + pixelU;
+				if (drawnPixels[pixelIndex])
+				{
+					continue;
+				}
+
 				// interpolate the sprite coordinates
 				float spriteU = (weightA * geometry.spriteUByVertex[vertexIndexA]) + (weightB * geometry.spriteUByVertex[vertexIndexB]) + (weightC * geometry.spriteUByVertex[vertexIndexC]);
 				float spriteV = (weightA * geometry.spriteVByVertex[vertexIndexA]) + (weightB * geometry.spriteVByVertex[vertexIndexB]) + (weightC * geometry.spriteVByVertex[vertexIndexC]);
@@ -834,8 +842,8 @@ public class ClientBlockStateTextureCache
 					continue;
 				}
 				
-				int pixelIndex = (pixelV * TEXTURE_WIDTH_AND_HEIGHT) + pixelU;
 				pixels[pixelIndex] = blendSourceOver(argbSourceColor, pixels[pixelIndex]);
+				drawnPixels[pixelIndex] = true;
 				anyPixelDrawn = true;
 			}
 		}

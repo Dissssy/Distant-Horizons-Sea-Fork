@@ -110,6 +110,8 @@ public class GlDhTerrainShaderProgram extends GlShaderProgram implements IDhApiS
 	public int uNoiseIntensity = -1;
 	public int uNoiseDropoff = -1;
 	
+	public int uIsTransparentPass = -1;
+
 	// Fog Uniforms
 	public int uApplyFog = -1;
 
@@ -166,6 +168,8 @@ public class GlDhTerrainShaderProgram extends GlShaderProgram implements IDhApiS
 		this.uNoiseSteps = this.getUniformLocation("uNoiseSteps");
 		this.uNoiseIntensity = this.getUniformLocation("uNoiseIntensity");
 		this.uNoiseDropoff = this.getUniformLocation("uNoiseDropoff");
+
+		this.uIsTransparentPass = this.getUniformLocation("uIsTransparentPass");
 
 		// Fog Uniforms
 		this.uApplyFog = this.getUniformLocation("uApplyFog");
@@ -388,6 +392,7 @@ public class GlDhTerrainShaderProgram extends GlShaderProgram implements IDhApiS
 		// transparent LODs are drawn after the fog pass
 		boolean applyFog = !opaquePass && renderEventParam.transparentLodsApplyFog;
 		super.bind();
+		this.setUniform(this.uIsTransparentPass, !opaquePass);
 		this.setUniform(this.uApplyFog, applyFog);
 		if (applyFog)
 		{
