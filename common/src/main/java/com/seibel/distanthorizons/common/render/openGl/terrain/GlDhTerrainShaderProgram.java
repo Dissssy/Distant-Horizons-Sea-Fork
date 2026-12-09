@@ -18,6 +18,7 @@ import com.seibel.distanthorizons.common.render.openGl.glObject.vertexAttribute.
 import com.seibel.distanthorizons.common.render.openGl.glObject.vertexAttribute.GlVertexAttributePostGL43;
 import com.seibel.distanthorizons.common.render.openGl.glObject.vertexAttribute.GlVertexAttributePreGL43;
 import com.seibel.distanthorizons.common.render.openGl.glObject.vertexAttribute.GlVertexPointer;
+import com.seibel.distanthorizons.common.render.openGl.postProcessing.fog.GlDhFogShader;
 import com.seibel.distanthorizons.common.wrappers.minecraft.MinecraftGLWrapper;
 import com.seibel.distanthorizons.common.wrappers.misc.LightMapWrapper;
 import com.seibel.distanthorizons.core.config.Config;
@@ -109,6 +110,9 @@ public class GlDhTerrainShaderProgram extends GlShaderProgram implements IDhApiS
 	public int uNoiseIntensity = -1;
 	public int uNoiseDropoff = -1;
 	
+	// Fog Uniforms
+	public int uApplyFog = -1;
+
 	// Debug Uniform
 	public int uIsWhiteWorld = -1;
 	
@@ -162,6 +166,9 @@ public class GlDhTerrainShaderProgram extends GlShaderProgram implements IDhApiS
 		this.uNoiseSteps = this.getUniformLocation("uNoiseSteps");
 		this.uNoiseIntensity = this.getUniformLocation("uNoiseIntensity");
 		this.uNoiseDropoff = this.getUniformLocation("uNoiseDropoff");
+
+		// Fog Uniforms
+		this.uApplyFog = this.getUniformLocation("uApplyFog");
 		
 		// Debug Uniform
 		this.uIsWhiteWorld = this.getUniformLocation("uIsWhiteWorld");
@@ -378,6 +385,15 @@ public class GlDhTerrainShaderProgram extends GlShaderProgram implements IDhApiS
 	{
 		boolean opaquePass = (renderPass != EDhApiTerrainRenderPass.TRANSPARENT);
 		
+		// transparent LODs are drawn after the fog pass
+		boolean applyFog = !opaquePass && renderEventParam.transparentLodsApplyFog;
+		super.bind();
+		this.setUniform(this.uApplyFog, applyFog);
+		if (applyFog)
+		{
+			GlDhFogShader.setFogUniforms(this, renderEventParam, renderEventParam.fogRenderParam);
+		}
+
 		//=======================//
 		// debug wireframe setup //
 		//=======================//
