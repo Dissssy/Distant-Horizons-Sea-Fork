@@ -85,6 +85,14 @@ public class ForgeMain extends AbstractModInitializer implements IForgeMain
     @Mod.EventHandler
     public void init(FMLInitializationEvent event) 
     {
+		// Thaumcraft's warded blocks show the block in their tile entity,
+		// a GTNHLib block property saves it with the LODs
+		if (Loader.isModLoaded("Thaumcraft")
+			&& Loader.isModLoaded("gtnhlib"))
+		{
+			ThaumcraftWardedProperty.register();
+		}
+		
         if (FMLCommonHandler.instance()
             .getEffectiveSide()
             .isClient()) 

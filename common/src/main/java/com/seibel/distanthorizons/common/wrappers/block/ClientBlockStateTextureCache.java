@@ -27,7 +27,6 @@ import com.seibel.distanthorizons.api.methods.events.abstractEvents.DhApiBlockCo
 import com.seibel.distanthorizons.api.methods.events.abstractEvents.DhApiBlockModelOverrideEvent;
 import com.seibel.distanthorizons.api.methods.events.abstractEvents.DhApiBlockTextureOverrideEvent;
 import com.seibel.distanthorizons.api.objects.render.DhApiModelQuad;
-import com.seibel.distanthorizons.core.config.Config;
 import com.seibel.distanthorizons.core.dataObjects.render.textures.BlockFaceTexture;
 import com.seibel.distanthorizons.core.dataObjects.render.textures.BlockRenderRegistry;
 import com.seibel.distanthorizons.core.dataObjects.render.textures.DhBlockModelQuad;
@@ -235,15 +234,15 @@ public class ClientBlockStateTextureCache
 	/**
 	 * The sprite the block's model shows on the given side. <br>
 	 * Unlike {@link Block#getIcon(int, int)} the model sees the block's surroundings,
-	 * IE double plant tops get the type of their lower half. <br>
+	 * IE double plant tops get the type of their lower half or warded blocks the block they show. <br>
+	 * Used with block models disabled too, so the colors and box faces still match the model.
 	 *
-	 * @return null if the block isn't drawn with its model
+	 * @return null if the block isn't drawn with a model (IE full blocks)
 	 */
 	@Nullable
 	public static TextureAtlasSprite getModelSprite(BlockStateWrapper blockStateWrapper, EDhDirection direction)
 	{
-		if (!Config.Client.Advanced.Graphics.Model.enableBlockModels.get()
-			|| !BlockRenderRegistry.usesModel(blockStateWrapper))
+		if (!BlockRenderRegistry.usesModel(blockStateWrapper))
 		{
 			return null;
 		}

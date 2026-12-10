@@ -2,6 +2,12 @@ plugins {
     id 'dh-loader'
 }
 
+// Coremods that contain a mod (IE Thaumcraft) are skipped on the classpath, FML only loads those from the mods folder.
+// They are remapped like the other mods and copied there, see forge17/build.gradle.
+configurations {
+    runClientMods
+}
+
 unimined.minecraft 
 {
     minecraftForge 
@@ -16,5 +22,6 @@ unimined.minecraft
     {
         //remap(configurations.modCompileOnly)
         remap(configurations.modRuntimeOnly)
+        remap(configurations.runClientMods)
     }
 }
