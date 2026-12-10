@@ -16,6 +16,7 @@ import com.seibel.distanthorizons.common.render.openGl.postProcessing.fade.GlVan
 import com.seibel.distanthorizons.common.render.openGl.postProcessing.fog.GlDhFogRenderer;
 import com.seibel.distanthorizons.common.render.openGl.postProcessing.ssao.GlDhSSAORenderer;
 import com.seibel.distanthorizons.common.render.openGl.terrain.GlBlockTextureAtlas;
+import com.seibel.distanthorizons.common.render.openGl.terrain.GlModelQuadTable;
 import com.seibel.distanthorizons.common.render.openGl.test.GlTestTriangleRenderer;
 import com.seibel.distanthorizons.core.dependencyInjection.ModAccessorInjector;
 import com.seibel.distanthorizons.core.wrapperInterfaces.modAccessor.IIrisAccessor;
@@ -69,9 +70,9 @@ public class GlDhRenderApiDefinition extends AbstractDhApiRenderDefinition
 	@Override
 	public EDhApiTerrainVertexFormat getTerrainVertexFormat()
 	{
-		// shader packs (Iris) read the format without offsets
+		// old Iris reads the format without offsets
 		boolean shaderPackInUse = (IRIS_ACCESSOR != null && IRIS_ACCESSOR.isShaderPackInUse());
-		return shaderPackInUse ? EDhApiTerrainVertexFormat.POS_META_COLOR_MATERIAL_NORMAL_TEXTURE : EDhApiTerrainVertexFormat.POS_META_COLOR_MATERIAL_NORMAL_TEXTURE_OFFSET;
+		return shaderPackInUse ? EDhApiTerrainVertexFormat.POS_META_COLOR_MATERIAL_NORMAL_TEXTURE : EDhApiTerrainVertexFormat.POS_TEXTURE_SIZE_COLORS_OFFSET_BLOCK_MATERIAL_META;
 	}
 	
 	@Override
@@ -97,6 +98,7 @@ public class GlDhRenderApiDefinition extends AbstractDhApiRenderDefinition
 	@Override public IDhApiTestTriangleRenderer getTestTriangleRenderer() { return GlTestTriangleRenderer.INSTANCE; }
 	@Override public IDhApiGenericRenderer getGenericRenderer() { return GlGenericObjectRenderer.INSTANCE; }
 	@Override public IDhApiBlockTextureAtlas getTextureAtlasWrapper() { return GlBlockTextureAtlas.INSTANCE; }
+	@Override public IDhApiModelTable getModelTableWrapper() { return GlModelQuadTable.INSTANCE; }
 	
 	//endregion
 	
