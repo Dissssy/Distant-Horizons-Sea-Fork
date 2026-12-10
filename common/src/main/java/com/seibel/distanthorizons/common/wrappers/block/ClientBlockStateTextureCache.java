@@ -195,10 +195,10 @@ public class ClientBlockStateTextureCache
 		
 		try
 		{
-			List<BakedQuad> quads = QuadWrapper.getQuadsForDirection(blockStateWrapper.blockState, direction);
+			List<BakedQuad> quads = QuadWrapper.getQuadsForDirection(blockStateWrapper.getModelState(), direction);
 			if (quads == null || quads.isEmpty())
 			{
-				quads = QuadWrapper.getUnculledQuads(blockStateWrapper.blockState);
+				quads = QuadWrapper.getUnculledQuads(blockStateWrapper.getModelState());
 			}
 			
 			if (quads != null)
@@ -268,7 +268,7 @@ public class ClientBlockStateTextureCache
 		ArrayList<DhBlockModelQuad> modelQuads, HashMap<TextureAtlasSprite, BlockFaceTexture> textureBySprite) throws Exception
 	{
 		Set<BakedQuad> quadsWithoutAmbientOcclusion = new HashSet<>();
-		List<BakedQuad> bakedQuads = QuadWrapper.getQuadsForDirection(blockStateWrapper.blockState, cullDirection, quadsWithoutAmbientOcclusion);
+		List<BakedQuad> bakedQuads = QuadWrapper.getQuadsForDirection(blockStateWrapper.getModelState(), cullDirection, quadsWithoutAmbientOcclusion);
 		if (bakedQuads == null)
 		{
 			return;
@@ -684,7 +684,7 @@ public class ClientBlockStateTextureCache
 				// Some blocks like grass/paths/mycilum have non-repeating side textures
 				// which looks bad when repeated.
 				// In those cases we just use the bottom texture.
-				bakedQuads = QuadWrapper.getQuadsForDirection(blockStateWrapper.blockState, EDhDirection.DOWN);
+				bakedQuads = QuadWrapper.getQuadsForDirection(blockStateWrapper.getModelState(), EDhDirection.DOWN);
 				quadDirection = EDhDirection.DOWN;
 			}
 			else
@@ -692,16 +692,16 @@ public class ClientBlockStateTextureCache
 				if (dhDirection != EDhDirection.UP)
 				{
 					// non-up directions all get textures normally
-					bakedQuads = QuadWrapper.getQuadsForDirection(blockStateWrapper.blockState, dhDirection);
+					bakedQuads = QuadWrapper.getQuadsForDirection(blockStateWrapper.getModelState(), dhDirection);
 				}
 				else
 				{
 					// the top direction needs to get unculled quads first for farm land to render properly
-					bakedQuads = QuadWrapper.getUnculledQuads(blockStateWrapper.blockState);
+					bakedQuads = QuadWrapper.getUnculledQuads(blockStateWrapper.getModelState());
 					if (bakedQuads == null
 						|| bakedQuads.isEmpty())
 					{
-						bakedQuads = QuadWrapper.getQuadsForDirection(blockStateWrapper.blockState, dhDirection);
+						bakedQuads = QuadWrapper.getQuadsForDirection(blockStateWrapper.getModelState(), dhDirection);
 					}
 				}
 			}
@@ -729,7 +729,7 @@ public class ClientBlockStateTextureCache
 			
 			// unculled quads (IE fence posts)
 			// can be visible from every direction
-			List<BakedQuad> unculledQuads = QuadWrapper.getUnculledQuads(blockStateWrapper.blockState);
+			List<BakedQuad> unculledQuads = QuadWrapper.getUnculledQuads(blockStateWrapper.getModelState());
 			if (unculledQuads != null)
 			{
 				rasterQuadList.addAll(unculledQuads);

@@ -37,6 +37,8 @@ dependencies {
     addMod('curse.maven:codechicken-lib-1-8-242818:2779848', rootProject.enable_gregtech)
     
     addMod('curse.maven:lumenized-1234162:6734060', rootProject.enable_lumenized)
+    
+    modImplementation('curse.maven:dramatictrees-637540:8142559')
 	
     implementation("zone.rong:mixinbooter:11.8")
 }

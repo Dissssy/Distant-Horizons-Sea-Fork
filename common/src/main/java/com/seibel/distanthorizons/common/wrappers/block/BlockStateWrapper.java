@@ -53,6 +53,8 @@ import net.minecraft.block.state.IBlockState;
 import net.minecraft.util.math.BlockPos;
 import com.seibel.distanthorizons.core.wrapperInterfaces.block.ILodBlockLookup;
 import net.minecraft.block.properties.IProperty;
+import net.minecraftforge.common.property.IExtendedBlockState;
+import net.minecraftforge.common.property.IUnlistedProperty;
 import net.minecraftforge.fluids.IFluidBlock;
 import net.minecraftforge.fluids.BlockFluidBase;
 import net.minecraftforge.fluids.BlockFluidFinite;
@@ -139,7 +141,11 @@ public class BlockStateWrapper implements IBlockStateWrapper
 	
 	#if MC_VER <= MC_1_12_2
 	public static final ConcurrentHashMap<IBlockState, BlockStateWrapper> WRAPPER_BY_BLOCK_STATE = new ConcurrentHashMap<>();
-	#else
+	#endif
+	#if MC_VER > MC_1_7_10 && MC_VER <= MC_1_12_2
+	/** render states with extended values, extended states are new objects each time so they're pooled by serial */
+	public static final ConcurrentHashMap<String, BlockStateWrapper> WRAPPER_BY_EXTENDED_SERIAL = new ConcurrentHashMap<>();
+	#elif MC_VER > MC_1_12_2
     public static final ConcurrentHashMap<BlockState, BlockStateWrapper> WRAPPER_BY_BLOCK_STATE = new ConcurrentHashMap<>();
 	#endif
     public static final ConcurrentHashMap<String, BlockStateWrapper> WRAPPER_BY_RESOURCE_LOCATION = new ConcurrentHashMap<>();
@@ -223,6 +229,11 @@ public class BlockStateWrapper implements IBlockStateWrapper
 	/** how {@link #resolveRenderState} handles this state, null until it's first needed */
 	@Nullable
 	private volatile ERenderResolve renderResolve = null;
+	#endif
+	#if MC_VER > MC_1_7_10 && MC_VER <= MC_1_12_2
+	/** the state models are drawn with, see {@link #getModelState} */
+	@Nullable
+	private volatile IBlockState modelState;
 	#endif
 	#if MC_VER <= MC_1_7_10
 	/** see {@link #hasSavedExtraState}, null until it's first needed */
@@ -405,14 +416,23 @@ public class BlockStateWrapper implements IBlockStateWrapper
 		}
 	}
 
-	#if MC_VER <= MC_1_12_2
+	#if MC_VER <= MC_1_7_10
 	private BlockStateWrapper(@Nullable IBlockState blockState, ILevelWrapper levelWrapper, @Nullable DhApiBlockStateWrapperCreatedEvent.EventParam overrideEventParam)
+	#elif MC_VER <= MC_1_12_2
+	private BlockStateWrapper(@Nullable IBlockState blockState, ILevelWrapper levelWrapper, @Nullable DhApiBlockStateWrapperCreatedEvent.EventParam overrideEventParam)
+	{ this(blockState, null, levelWrapper, overrideEventParam); }
+	
+	/** @param extendedState null unless this is a render state from {@link #fromBlockState(IBlockState, IExtendedBlockState, ILevelWrapper)} */
+	private BlockStateWrapper(@Nullable IBlockState blockState, @Nullable IExtendedBlockState extendedState, ILevelWrapper levelWrapper, @Nullable DhApiBlockStateWrapperCreatedEvent.EventParam overrideEventParam)
 	#else
 	private BlockStateWrapper(@Nullable BlockState blockState, ILevelWrapper levelWrapper, @Nullable DhApiBlockStateWrapperCreatedEvent.EventParam overrideEventParam)
 	#endif	
 	{
 		
 		this.blockState = blockState;
+		#if MC_VER > MC_1_7_10 && MC_VER <= MC_1_12_2
+		this.modelState = extendedState;
+		#endif
 		#if MC_VER <= MC_1_7_10
 		// TODO store block/meta separately
 		if (blockState != null && !isAir()) {
@@ -424,9 +444,15 @@ public class BlockStateWrapper implements IBlockStateWrapper
 			this.wrappedMcObject = null;
 		}
 		#endif
-		this.serialString = serialize(blockState, levelWrapper);
+		String baseSerial = serialize(blockState, levelWrapper);
+		#if MC_VER > MC_1_7_10 && MC_VER <= MC_1_12_2
+		this.serialString = (extendedState != null) ? baseSerial + EXTRA_STATE_STRING_SEPARATOR + serializeExtendedValues(extendedState) : baseSerial;
+		#else
+		this.serialString = baseSerial;
+		#endif
 		this.hashCode = Objects.hash(this.serialString);
-		String lowerCaseSerial = this.serialString.toLowerCase();
+		// 1.12.2's extended values can name other blocks (IE the soil a block mimics), so they're left out
+		String lowerCaseSerial = baseSerial.toLowerCase();
 		
 		
 		
@@ -1700,6 +1726,11 @@ public class BlockStateWrapper implements IBlockStateWrapper
 		#endif
 	}
 	
+	#if MC_VER > MC_1_12_2
+	/** the state models are drawn with */
+	public BlockState getModelState() { return this.blockState; }
+	#endif
+	
 	@Override
 	public boolean isAir() { return isAir(this.blockState); }
 	#if MC_VER <= MC_1_12_2
@@ -1819,7 +1850,7 @@ public class BlockStateWrapper implements IBlockStateWrapper
 		return fromBlockState(fakeBlockState.block, fakeBlockState.meta, extraState, lookup.getLevelWrapper());
 	}
 	#else
-	/** getActualState again, with the neighbors from the LOD data instead of the chunk the state was stored from */
+	/** getActualState and getExtendedState again, with the neighbors from the LOD data instead of the chunk the state was stored from */
 	@Override
 	public IBlockStateWrapper resolveRenderState(ILodBlockLookup lookup, int blockX, int blockY, int blockZ)
 	{
@@ -1831,9 +1862,11 @@ public class BlockStateWrapper implements IBlockStateWrapper
 		BlockPos pos = new BlockPos(blockX, blockY, blockZ);
 		LodBlockAccess blockAccess = new LodBlockAccess(lookup, this.blockState, blockX, blockY, blockZ);
 		IBlockState renderState;
+		IBlockState extendedState;
 		try
 		{
 			renderState = this.blockState.getActualState(blockAccess, pos);
+			extendedState = renderState.getBlock().getExtendedState(renderState, blockAccess, pos);
 		}
 		catch (Exception e)
 		{
@@ -1855,7 +1888,77 @@ public class BlockStateWrapper implements IBlockStateWrapper
 			return this;
 		}
 		
+		if (extendedState != renderState && extendedState instanceof IExtendedBlockState)
+		{
+			return fromBlockState(renderState, (IExtendedBlockState) extendedState, lookup.getLevelWrapper());
+		}
 		return fromBlockState(renderState, lookup.getLevelWrapper());
+	}
+	
+	/** 
+	 * The 1.12.2 version of 1.7.10's extra state: the same extended values always give the same wrapper and with it the same model. <br>
+	 * Extended states are new objects each time, so they're pooled by their serial.
+	 * They're only used for rendering, never saved, and skip the API event, it already ran for the state without the extended values.
+	 */
+	private static BlockStateWrapper fromBlockState(IBlockState renderState, IExtendedBlockState extendedState, ILevelWrapper levelWrapper)
+	{
+		String serial = fromBlockState(renderState, levelWrapper).getSerialString() + EXTRA_STATE_STRING_SEPARATOR + serializeExtendedValues(extendedState);
+		BlockStateWrapper existingWrapper = WRAPPER_BY_EXTENDED_SERIAL.get(serial);
+		if (existingWrapper != null)
+		{
+			return existingWrapper;
+		}
+		
+		BlockStateWrapper newWrapper = new BlockStateWrapper(renderState, extendedState, levelWrapper, null);
+		existingWrapper = WRAPPER_BY_EXTENDED_SERIAL.putIfAbsent(serial, newWrapper);
+		return (existingWrapper != null) ? existingWrapper : newWrapper;
+	}
+	
+	/** example "{connections0:3,connections1:0}", unset values are left out */
+	@SuppressWarnings({"unchecked", "rawtypes"})
+	private static String serializeExtendedValues(IExtendedBlockState extendedState)
+	{
+		StringBuilder builder = new StringBuilder("{");
+		for (Map.Entry<IUnlistedProperty<?>, Optional<?>> entry : extendedState.getUnlistedProperties().entrySet())
+		{
+			if (!entry.getValue().isPresent())
+			{
+				continue;
+			}
+			
+			if (builder.length() > 1)
+			{
+				builder.append(",");
+			}
+			IUnlistedProperty property = entry.getKey();
+			builder.append(property.getName()).append(":").append(property.valueToString(entry.getValue().get()));
+		}
+		return builder.append("}").toString();
+	}
+	
+	/**
+	 * The state models are drawn with. <br>
+	 * Render states use their extended state, everything else the extended state with only air around it,
+	 * since some models don't draw anything without their extended values (IE Dynamic Trees' rooty soil needs the soil it mimics).
+	 */
+	public IBlockState getModelState()
+	{
+		IBlockState modelState = this.modelState;
+		if (modelState == null)
+		{
+			modelState = this.blockState;
+			try
+			{
+				LodBlockAccess blockAccess = new LodBlockAccess(null, this.blockState, 0, 0, 0);
+				modelState = this.blockState.getBlock().getExtendedState(this.blockState, blockAccess, BlockPos.ORIGIN);
+			}
+			catch (Exception ignore)
+			{
+				// the model just won't get the extended values
+			}
+			this.modelState = modelState;
+		}
+		return modelState;
 	}
 	#endif
 	
@@ -1882,7 +1985,7 @@ public class BlockStateWrapper implements IBlockStateWrapper
 	}
 	#else
 	/** 
-	 * Calls getActualState once with only air around the block to see what it reads. <br>
+	 * Calls getActualState and getExtendedState once with only air around the block to see what they read. <br>
 	 * Whether vanilla blocks read their neighbors only depends on their own state, never on what a read returned.
 	 */
 	private ERenderResolve probeRenderResolve()
@@ -1895,7 +1998,8 @@ public class BlockStateWrapper implements IBlockStateWrapper
 		LodBlockAccess probe = new LodBlockAccess(null, this.blockState, 0, 0, 0);
 		try
 		{
-			this.blockState.getActualState(probe, BlockPos.ORIGIN);
+			IBlockState actualState = this.blockState.getActualState(probe, BlockPos.ORIGIN);
+			actualState.getBlock().getExtendedState(actualState, probe, BlockPos.ORIGIN);
 		}
 		catch (Exception e)
 		{

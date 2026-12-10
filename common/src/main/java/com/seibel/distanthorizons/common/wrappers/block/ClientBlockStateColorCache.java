@@ -565,9 +565,9 @@ public class ClientBlockStateColorCache
 		//region
 		
 		#if MC_VER <= MC_1_12_2
-		IBlockState effectiveBlockState = this.blockState;
+		IBlockState effectiveBlockState = this.blockStateWrapper.getModelState();
 		#else
-		BlockState effectiveBlockState = this.blockState;
+		BlockState effectiveBlockState = this.blockStateWrapper.getModelState();
 		#endif
 		
 		// if this block is a slab, use it's double variant so we can get the top face,
