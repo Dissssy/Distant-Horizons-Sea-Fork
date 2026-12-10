@@ -7,18 +7,25 @@ public class BlazeDhTerrainRenderer {}
 
 #if MC_VER <= MC_26_2_0
 import com.mojang.blaze3d.pipeline.BlendFunction;
-import com.mojang.blaze3d.pipeline.RenderPipeline;
 import com.mojang.blaze3d.systems.CommandEncoder;
 import com.mojang.blaze3d.systems.GpuDevice;
 import com.mojang.blaze3d.systems.RenderSystem;
-import com.mojang.blaze3d.vertex.VertexFormat;
 #else
 import com.mojang.renderpearl.api.pipeline.BlendFunction;
-import com.mojang.renderpearl.api.pipeline.RenderPipeline;
 import com.mojang.renderpearl.api.commands.CommandEncoder;
 import com.mojang.renderpearl.api.device.GpuDevice;
 import com.mojang.blaze3d.systems.RenderSystem;
+#endif
+
+#if MC_VER <= MC_26_2_0
+import com.mojang.blaze3d.vertex.VertexFormat;
+import com.mojang.blaze3d.pipeline.RenderPipeline;
+#elif MC_VER <= MC_26_3_0
 import com.mojang.renderpearl.api.vertex.VertexFormat;
+import com.mojang.renderpearl.api.pipeline.RenderPipeline;
+#else
+import com.mojang.blaze3d.vertex.VertexFormat;
+import com.mojang.blaze3d.pipeline.RenderPipeline;
 #endif
 
 import com.seibel.distanthorizons.api.enums.config.EDhApiDepthDirection;
@@ -185,8 +192,14 @@ public class BlazeDhTerrainRenderer implements IDhApiTerrainRenderer
 		
 		if (Config.Client.Advanced.Graphics.enableAntiAliasing.get())
 		{
-			this.frameIndexMod8++;
-			this.frameIndexMod8 %= 8;
+			// only advance once per frame (the opaque pass is always rendered first),
+			// otherwise each terrain pass would be jittered differently
+			// and the jitter sequence would skip indices
+			if (renderPass == EDhApiTerrainRenderPass.OPAQUE)
+			{
+				this.frameIndexMod8++;
+				this.frameIndexMod8 %= 8;
+			}
 		}
 		else
 		{

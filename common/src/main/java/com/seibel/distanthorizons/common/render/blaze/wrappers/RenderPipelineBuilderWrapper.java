@@ -10,14 +10,20 @@ public class RenderPipelineBuilderWrapper {}
 import com.mojang.blaze3d.pipeline.*;
 import com.mojang.blaze3d.platform.PolygonMode;
 import com.mojang.blaze3d.shaders.UniformType;
-import com.mojang.blaze3d.vertex.VertexFormat;
 import net.minecraft.resources.Identifier;
 #else
 import com.mojang.renderpearl.api.GpuFormat;
 import com.mojang.renderpearl.api.pipeline.*;
 import com.mojang.renderpearl.api.textures.*;
-import com.mojang.renderpearl.api.vertex.VertexFormat;
 import net.minecraft.resources.Identifier;
+#endif
+
+#if MC_VER <= MC_26_2_0
+import com.mojang.blaze3d.vertex.VertexFormat;
+#elif MC_VER <= MC_26_3_0
+import com.mojang.renderpearl.api.vertex.VertexFormat;
+#else
+import com.mojang.blaze3d.vertex.VertexFormat;
 #endif
 
 #if MC_VER <= MC_1_21_11
@@ -28,7 +34,9 @@ import com.mojang.blaze3d.platform.CompareOp;
 import com.mojang.blaze3d.platform.CompareOp;
 import com.mojang.blaze3d.GpuFormat;
 import com.mojang.blaze3d.PrimitiveTopology;
+#elif MC_VER <= MC_26_3_0
 #else
+import com.mojang.blaze3d.pipeline.RenderPipeline;
 #endif
 
 import java.io.IOException;
@@ -266,8 +274,14 @@ public class RenderPipelineBuilderWrapper
 				case LESS:
 					compareOp = CompareOp.LESS_THAN;
 					break;
+				case LESS_OR_EQUAL:
+					compareOp = CompareOp.LESS_THAN_OR_EQUAL;
+					break;
 				case GREATER:
 					compareOp = CompareOp.GREATER_THAN;
+					break;
+				case GREATER_OR_EQUAL:
+					compareOp = CompareOp.GREATER_THAN_OR_EQUAL;
 					break;
 				
 				default:
@@ -282,12 +296,19 @@ public class RenderPipelineBuilderWrapper
 					this.writeColor ? ColorTargetState.WRITE_ALL : ColorTargetState.WRITE_NONE
 				)
 			);
-			#else
+			#elif MC_VER <= MC_26_3_0
 			this.blazePipelineBuilder.withColorTargetState(
 				new ColorTargetState(
 					Optional.ofNullable(this.blendFunction),
 					GpuFormat.RGBA8_UNORM,
 					this.writeColor ? ColorTargetState.WRITE_ALL : ColorTargetState.WRITE_NONE
+				)
+			);
+			#else
+			this.blazePipelineBuilder.withColorTargetState(
+				new ColorTargetState(
+					Optional.ofNullable(this.blendFunction),
+					15 /* writeMask */ // TODO what does this "15" represent? James just copied it from MC's internal method 
 				)
 			);
 			#endif
@@ -432,7 +453,9 @@ public class RenderPipelineBuilderWrapper
 	{
 		NONE,
 		GREATER,
-		LESS;
+		GREATER_OR_EQUAL,
+		LESS,
+		LESS_OR_EQUAL;
 	}
 	
 	private enum EDhShaderType
