@@ -166,6 +166,7 @@ public class NeoforgeMain extends AbstractModInitializer
 		#if MC_VER >= MC_1_20_6
 		// 1.20.6 is the lowest version Iris supports Neoforge
 		this.tryCreateModCompatAccessor("iris", IIrisAccessor.class, IrisAccessor::new);
+		this.tryCreateModCompatAccessor("pryzma", IIrisAccessor.class, PryzmaAccessor::new);
 		#endif
 		
 		#if MC_VER < MC_1_20_6
