@@ -15,6 +15,7 @@ import net.minecraft.client.multiplayer.WorldClient;
 import net.minecraft.client.renderer.BlockModelShapes;
 import net.minecraft.client.renderer.block.model.IBakedModel;
 import net.minecraft.client.renderer.color.BlockColors;
+import net.minecraftforge.common.property.IExtendedBlockState;
 import net.minecraft.util.math.BlockPos;
 #else
 import net.minecraft.core.Direction;
@@ -119,7 +120,9 @@ public class QuadWrapper
 			#if MC_VER <= MC_1_12_2
 			try {
 				BlockModelShapes modelShapes = MC.getBlockRendererDispatcher().getBlockModelShapes();
-				IBakedModel model = modelShapes.getModelForState(blockState);
+				// models are stored by the state without extended values
+				IBlockState cleanState = (blockState instanceof IExtendedBlockState) ? ((IExtendedBlockState) blockState).getClean() : blockState;
+				IBakedModel model = modelShapes.getModelForState(cleanState);
 				// tile entity blocks only have the missing model
 				if (model == modelShapes.getModelManager().getMissingModel())
 				{
