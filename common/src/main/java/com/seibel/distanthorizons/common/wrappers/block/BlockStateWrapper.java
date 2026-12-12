@@ -159,7 +159,7 @@ public class BlockStateWrapper implements IBlockStateWrapper
 	
 	
 	// static blocks //
-	//region
+	//region static blocks
 	
 	public static final String AIR_STRING = "AIR";
 	public static final BlockStateWrapper AIR = new BlockStateWrapper(null, null, null);
@@ -242,7 +242,7 @@ public class BlockStateWrapper implements IBlockStateWrapper
 	//==============//
 	// constructors //
 	//==============//
-	//region
+	//region constructors
 	
 	
 	#if MC_VER <= MC_1_7_10
@@ -1345,7 +1345,7 @@ public class BlockStateWrapper implements IBlockStateWrapper
 	//====================//
 	// LodBuilder methods //
 	//====================//
-	//region
+	//region LodBuilder methods
 	
 	/**
 	 * Each of the following methods require
@@ -1421,7 +1421,7 @@ public class BlockStateWrapper implements IBlockStateWrapper
 	//======================//
 	// static block getters //
 	//======================//
-	//region
+	//region static block getters
 	
 	public static BlockStateWrapper getWaterBlockStateWrapper(ILevelWrapper levelWrapper)
 	{
@@ -1498,7 +1498,7 @@ public class BlockStateWrapper implements IBlockStateWrapper
 	//=====================//
 	// lod builder helpers //
 	//=====================//
-	//region
+	//region lod builder helpers
 	
 	private static ObjectOpenHashSet<IBlockStateWrapper> getAllBlockWrappers(ConfigEntry<String> config, ObjectOpenHashSet<String> baseResourceLocations, ILevelWrapper levelWrapper)
 	{
@@ -1604,7 +1604,7 @@ public class BlockStateWrapper implements IBlockStateWrapper
 	//=================//
 	// wrapper methods //
 	//=================//
-	//region
+	//region wrapper methods
 	
 	@Override
 	public int getOpacity() { return this.opacity; }
@@ -1779,12 +1779,12 @@ public class BlockStateWrapper implements IBlockStateWrapper
 	//endregion
 	
 	
-	
-	#if MC_VER > MC_1_7_10 && MC_VER <= MC_1_12_2
 	//========================//
+	//      MC 1.7/1.12       //
 	// render state resolving //
 	//========================//
-	//region
+	//region MC 1.7/1.12 render state resolving
+	#if MC_VER > MC_1_7_10 && MC_VER <= MC_1_12_2
 	
 	@Override
 	public boolean needsRenderResolve() { return this.getRenderResolve() == ERenderResolve.NEEDS_NEIGHBORS; }
@@ -1922,12 +1922,15 @@ public class BlockStateWrapper implements IBlockStateWrapper
 		NEEDS_TE,
 	}
 	
-	//endregion
 	#endif
+	//endregion MC 1.7/1.12 render state resolving
+	
+	
+	
 	//=======================//
 	// serialization methods //
 	//=======================//
-	//region
+	//region serialization methods
 	
 	#if MC_VER <= MC_1_12_2
 	private static String serialize(IBlockState blockState, ILevelWrapper levelWrapper)
@@ -2289,14 +2292,14 @@ public class BlockStateWrapper implements IBlockStateWrapper
 	}
 	#endif
 	
-	//endregion
+	//endregion serialization methods
 	
 	
 	
 	//================//
 	// base overrides //
 	//================//
-	//region
+	//region base overrides
 	
 	@Override
 	public boolean equals(Object obj)
@@ -2322,7 +2325,7 @@ public class BlockStateWrapper implements IBlockStateWrapper
 	@Override
 	public String toString() { return this.getSerialString(); }
 	
-	//endregion
+	//endregion base overrides
 	
 	
 	
