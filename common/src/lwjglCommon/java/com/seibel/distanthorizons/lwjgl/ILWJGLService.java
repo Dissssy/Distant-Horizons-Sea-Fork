@@ -205,7 +205,6 @@ public interface ILWJGLService
 	void glGenerateMipmap(int target);
 	boolean glIsTexture(int texture);
 	void glBindSampler(int unit, int sampler);
-	void glTexBuffer(int target, int internalformat, int buffer);
 	
 	//endregion
 	

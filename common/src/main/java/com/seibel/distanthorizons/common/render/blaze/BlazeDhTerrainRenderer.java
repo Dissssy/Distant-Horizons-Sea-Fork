@@ -204,7 +204,7 @@ public class BlazeDhTerrainRenderer implements IDhApiTerrainRenderer
 	{
 		VertexArena.Range<GpuBuffer> vertexRange = bufferWrapper.getVertexRange();
 		renderPassWrapper.setIndexBuffer(bufferWrapper.getIndexGpuBuffer());
-		renderPassWrapper.setVertexBuffer(vertexRange.getBuffer());
+		renderPassWrapper.setTexelBuffer("uQuadRecords", vertexRange.getBuffer());
 		renderPassWrapper.drawIndexed(bufferWrapper.indexCount, vertexRange.getFirstVertex());
 	}
 	
@@ -258,7 +258,7 @@ public class BlazeDhTerrainRenderer implements IDhApiTerrainRenderer
 		renderPassWrapper.setIndexBuffer(((BlazeVertexBufferWrapper) cluster.largestBuffer).getIndexGpuBuffer());
 		for (OcclusionCluster.Slot slot : cluster.slots)
 		{
-			renderPassWrapper.setVertexBuffer((GpuBuffer) cluster.getVertexBuffer(slot));
+			renderPassWrapper.setTexelBuffer("uQuadRecords", (GpuBuffer) cluster.getVertexBuffer(slot));
 			int firstCommand = slot.index * BlazeOcclusionCuller.GROUPS_PER_SLOT;
 			GpuBufferSlice commands = getCommands(occlusionPhase, firstCommand, BlazeOcclusionCuller.GROUPS_PER_SLOT);
 			renderPassWrapper.drawIndexedIndirect(commands, BlazeOcclusionCuller.GROUPS_PER_SLOT);
@@ -308,6 +308,7 @@ public class BlazeDhTerrainRenderer implements IDhApiTerrainRenderer
 			BlazeTextureWrapper blockTextureAtlas = BlazeBlockTextureAtlas.INSTANCE.getTextureWrapper();
 			renderPassWrapper.bindTexture("uBlockAtlas", blockTextureAtlas);
 			DhApiRenderProxy.activeBlazeDhBlockRatioAtlasTextureWrapper = blockTextureAtlas;
+			renderPassWrapper.setTexelBuffer("uModelQuadTable", BlazeModelQuadTable.INSTANCE.getGpuBuffer());
 			
 			// set pipeline
 			renderPassWrapper.setPipeline(opaquePass ? this.opaquePipeline : this.transparentPipeline);

@@ -1052,12 +1052,6 @@ public class LWJGL2Service implements ILWJGLService
 		GL33.glBindSampler(unit, sampler);
 	}
 	
-	@Override
-	public void glTexBuffer(int target, int internalformat, int buffer)
-	{
-		GL31.glTexBuffer(target, internalformat, buffer);
-	}
-	
 	// ===================== FRAMEBUFFER OPERATIONS =====================
 	
 	@Override

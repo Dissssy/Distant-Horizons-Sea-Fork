@@ -413,8 +413,8 @@ public class BlazeOcclusionCuller extends AbstractOcclusionCuller
 		int nextIndex = (this.frameIndex + 1) % 2;
 		try (RenderPassWrapper renderPassWrapper = new RenderPassWrapper(this::getVisibilityPassName, new IDhBlazeTexture[] { this.visibleCommandTexture, this.newlyVisibleCommandTexture }))
 		{
-			renderPassWrapper.setUniform("uGroupTable", this.groupTableBuffer);
-			renderPassWrapper.setUniform("uPreviousVisibleCommands", this.visibleCommandBuffers[previousIndex]);
+			renderPassWrapper.setTexelBuffer("uGroupTable", this.groupTableBuffer);
+			renderPassWrapper.setTexelBuffer("uPreviousVisibleCommands", this.visibleCommandBuffers[previousIndex]);
 			for (int level = 0; level < MAX_DEPTH_LEVEL_COUNT; level++)
 			{
 				// unused levels still need a texture

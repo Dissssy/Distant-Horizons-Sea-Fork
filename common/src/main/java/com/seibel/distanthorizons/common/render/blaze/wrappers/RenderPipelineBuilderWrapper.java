@@ -199,13 +199,12 @@ public class RenderPipelineBuilderWrapper
 		return this;
 	}
 	
-	private final ArrayList<String> texelBufferNames = new ArrayList<>();
 	public RenderPipelineBuilderWrapper withTexelBuffer(String name)
 	{
 		#if MC_VER <= MC_26_1_2
 		this.blazePipelineBuilder.withUniform(name, UniformType.TEXEL_BUFFER, TextureFormat.RGBA8);
 		#else
-		this.texelBufferNames.add(name);
+		this.withTexelBuffer(name, GpuFormat.RGBA32_UINT);
 		#endif
 
 		return this;
@@ -475,11 +474,6 @@ public class RenderPipelineBuilderWrapper
 				bindGroupBuilder.withUniform(name, UniformType.UNIFORM_BUFFER);
 			}
 
-			for (String name : this.texelBufferNames)
-			{
-				bindGroupBuilder.withUniform(name, UniformType.TEXEL_BUFFER, GpuFormat.RGBA32_UINT);
-			}
-			
 			for (Map.Entry<String, GpuFormat> texelBuffer : this.texelBufferFormatByName.entrySet())
 			{
 				bindGroupBuilder.withUniform(texelBuffer.getKey(), UniformType.TEXEL_BUFFER, texelBuffer.getValue());

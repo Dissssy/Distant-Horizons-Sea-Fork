@@ -37,7 +37,8 @@ public class BlazeClusterVertexAllocator extends AbstractClusterVertexAllocator<
 	protected GpuBuffer createOwnBuffer(ByteBuffer vertexData, int bytesPerVertex)
 	{
 		int usage = GpuBuffer.USAGE_COPY_DST
-			| GpuBuffer.USAGE_VERTEX;
+			// quad records are read as a texel buffer
+			| GpuBuffer.USAGE_UNIFORM_TEXEL_BUFFER;
 		GpuBuffer buffer = GPU_DEVICE.createBuffer(BlazeClusterVertexAllocator::getBufferName, usage, vertexData.remaining());
 		COMMAND_ENCODER.writeToBuffer(buffer.slice(0, vertexData.remaining()), vertexData);
 		return buffer;
@@ -49,7 +50,8 @@ public class BlazeClusterVertexAllocator extends AbstractClusterVertexAllocator<
 		// arenas are copied out of when emptied
 		int usage = GpuBuffer.USAGE_COPY_DST
 			| GpuBuffer.USAGE_COPY_SRC
-			| GpuBuffer.USAGE_VERTEX;
+			// quad records are read as a texel buffer
+			| GpuBuffer.USAGE_UNIFORM_TEXEL_BUFFER;
 		return GPU_DEVICE.createBuffer(BlazeClusterVertexAllocator::getBufferName, usage, byteCount);
 	}
 	private static String getBufferName() { return "distantHorizons:LodVertexBuffer"; }

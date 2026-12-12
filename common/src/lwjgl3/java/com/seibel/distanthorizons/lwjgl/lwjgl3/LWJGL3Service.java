@@ -849,12 +849,6 @@ public class LWJGL3Service implements ILWJGLService
 		GL44C.glBindSampler(unit, sampler);
 	}
 	
-	@Override
-	public void glTexBuffer(int target, int internalformat, int buffer)
-	{
-		GL31C.glTexBuffer(target, internalformat, buffer);
-	}
-	
 	// ===================== FRAMEBUFFER OPERATIONS =====================
 
     @Override
