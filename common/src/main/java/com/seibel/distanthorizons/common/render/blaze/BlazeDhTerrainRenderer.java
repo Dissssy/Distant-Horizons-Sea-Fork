@@ -135,7 +135,8 @@ public class BlazeDhTerrainRenderer implements IDhApiTerrainRenderer
 			pipelineBuilder.withShaderDefine("DH_RGBA8_TEXEL_BUFFERS");
 			#endif
 			#if MC_VER > MC_26_2_0
-			pipelineBuilder.withShaderDefine("DH_SHADERC");
+			// MC 26.3+ compiles shaders with shaderc
+			pipelineBuilder.withShaderDefine("DH_COMPILED_WITH_SHADERC");
 			#endif
 			
 			pipelineBuilder.withVertexShader("terrain/blaze/vert");

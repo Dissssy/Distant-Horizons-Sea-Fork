@@ -26,6 +26,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
 
+import com.seibel.distanthorizons.api.enums.rendering.EDhApiTerrainVertexFormat;
 import com.seibel.distanthorizons.core.config.Config;
 import com.seibel.distanthorizons.core.logging.DhLogger;
 import com.seibel.distanthorizons.core.logging.DhLoggerBuilder;
@@ -139,7 +140,7 @@ public class GlShader
 				// GL doesn't use includes, manually insert the code ourselves
 				if (line.equals(TERRAIN_DECODE_INCLUDE_LINE))
 				{
-					stringBuilder.append(DhApiRenderProxy.INSTANCE.getTerrainDecodeShaderSource());
+					stringBuilder.append(DhApiRenderProxy.INSTANCE.getTerrainDecodeShaderSource(EDhApiTerrainVertexFormat.POS_TEXTURE_SIZE_COLORS_OFFSET_BLOCK_MATERIAL_META));
 				}
 				else
 				{
