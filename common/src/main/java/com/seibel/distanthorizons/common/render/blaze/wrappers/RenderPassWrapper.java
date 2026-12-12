@@ -17,6 +17,7 @@ import java.util.function.Supplier;
 
 #if MC_VER <= MC_26_2_0
 import com.mojang.blaze3d.buffers.GpuBuffer;
+import com.mojang.blaze3d.buffers.GpuBufferSlice;
 import com.mojang.blaze3d.systems.CommandEncoder;
 import com.mojang.blaze3d.systems.GpuDevice;
 import com.mojang.blaze3d.systems.RenderPass;
@@ -24,9 +25,11 @@ import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.VertexFormat;
 #elif MC_VER <= MC_26_3_0
 import com.mojang.renderpearl.api.buffers.GpuBuffer;
+import com.mojang.renderpearl.api.buffers.GpuBufferSlice;
 import com.mojang.renderpearl.api.commands.CommandEncoder;
 import com.mojang.renderpearl.api.device.GpuDevice;
 import com.mojang.renderpearl.api.commands.RenderPass;
+import com.mojang.renderpearl.api.commands.RenderPassDescriptor;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.renderpearl.api.pipeline.IndexType;
 import com.mojang.renderpearl.api.pipeline.CompiledRenderPipeline;
@@ -38,6 +41,9 @@ import com.mojang.renderpearl.api.commands.RenderPass;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.renderpearl.api.pipeline.IndexType;
 import com.mojang.renderpearl.api.pipeline.CompiledRenderPipeline;
+import com.mojang.renderpearl.api.GpuFormat;
+import com.mojang.renderpearl.api.buffers.GpuBufferSlice;
+import com.mojang.renderpearl.api.commands.RenderPassDescriptor;
 import com.mojang.renderpearl.api.pipeline.RenderPassLayout;
 import net.minecraft.client.renderer.RenderPassLayouts;
 import com.mojang.renderpearl.api.GpuFormat;
@@ -54,6 +60,8 @@ import com.mojang.blaze3d.pipeline.RenderPipeline;
 #if MC_VER <= MC_26_1_2
 #elif MC_VER <= MC_26_2_0
 import com.mojang.blaze3d.IndexType;
+import com.mojang.blaze3d.systems.RenderPassDescriptor;
+import com.mojang.blaze3d.textures.GpuTextureView;
 #else
 #endif
 
@@ -124,6 +132,44 @@ public class RenderPassWrapper implements AutoCloseable
 		#endif
 	}
 	
+	#if MC_VER >= MC_26_2_0
+	/** for passes without a depth texture */
+	public RenderPassWrapper(
+		final Supplier<String> nameGetterFunc,
+		final IDhBlazeTexture[] colorTextures)
+	{
+		this.ownsRenderPass = true;
+
+		#if MC_VER <= MC_26_2_0
+		RenderPassDescriptor descriptor = RenderPassDescriptor.create(nameGetterFunc);
+		for (IDhBlazeTexture colorTexture : colorTextures)
+		{
+			descriptor.withColorAttachment(colorTexture.getTextureView());
+		}
+		GpuTextureView firstColorView = colorTextures[0].getTextureView();
+		descriptor.withRenderArea(new RenderPass.RenderArea(0, 0, firstColorView.getWidth(0), firstColorView.getHeight(0)));
+		this.renderPass = COMMAND_ENCODER.createRenderPass(descriptor);
+		#elif MC_VER <= MC_26_3_0
+		RenderPassDescriptor.Builder descriptorBuilder = RenderPassDescriptor.builder(nameGetterFunc);
+		for (IDhBlazeTexture colorTexture : colorTextures)
+		{
+			descriptorBuilder.withColorAttachment(colorTexture.getTextureView());
+		}
+		this.renderPass = COMMAND_ENCODER.createRenderPass(descriptorBuilder.build());
+		#else
+		// the color textures share one format
+		GpuFormat colorFormat = colorTextures[0].getTextureView().texture().getFormat();
+		RenderPassLayout layout = RenderPassLayout.simple("Color Only", colorFormat, colorTextures.length);
+		RenderPassDescriptor.Builder descriptorBuilder = RenderPassDescriptor.builder(nameGetterFunc, layout);
+		for (IDhBlazeTexture colorTexture : colorTextures)
+		{
+			descriptorBuilder.withAttachment(colorTexture.getTextureView());
+		}
+		this.renderPass = COMMAND_ENCODER.createRenderPass(descriptorBuilder.build());
+		#endif
+	}
+	#endif
+	
 	//endregion
 	
 	
@@ -170,6 +216,7 @@ public class RenderPassWrapper implements AutoCloseable
 	
 	public void setUniform(String uniformName, BlazeUniformBufferWrapper uniformBuffer) { this.renderPass.setUniform(uniformName, uniformBuffer.getGpuBuffer()); }
 	public void setTexelBuffer(String name, GpuBuffer buffer) { this.renderPass.setUniform(name, buffer); }
+	public void setUniform(String uniformName, GpuBuffer buffer) { this.renderPass.setUniform(uniformName, buffer); }
 
 	public RenderPass getRenderPass() { return this.renderPass; }
 	
@@ -204,11 +251,13 @@ public class RenderPassWrapper implements AutoCloseable
 		#endif
 	}
 	
-	public void drawIndexed(int indexCount)
+	public void drawIndexed(int indexCount) { this.drawIndexed(indexCount, /*firstVertex*/ 0); }
+	/** firstVertex is added to every index */
+	public void drawIndexed(int indexCount, int firstVertex)
 	{ 
 		#if MC_VER <= MC_26_1_2
 		this.renderPass.drawIndexed(
-			/*indexStart*/ 0,
+			firstVertex,
 			/*firstIndex*/0,
 			indexCount,
 			/*instanceCount*/1);
@@ -216,12 +265,17 @@ public class RenderPassWrapper implements AutoCloseable
 		this.renderPass.drawIndexed(
 			indexCount,
 			/*instanceCount*/1,
-			/*firstVertex*/0,
-			/*vertexOffset*/0,
+			/*firstIndex*/0,
+			firstVertex,
 			/*firstInstance*/0);
 		#endif
 		
 	}
+	
+	#if MC_VER >= MC_26_2_0
+	/** draws using commands stored on the GPU */
+	public void drawIndexedIndirect(GpuBufferSlice commands, int commandCount) { this.renderPass.drawIndexedIndirect(commands, commandCount); }
+	#endif
 	
 	//endregion
 	

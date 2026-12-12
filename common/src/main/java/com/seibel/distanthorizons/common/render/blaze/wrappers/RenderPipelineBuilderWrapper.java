@@ -47,6 +47,8 @@ import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import java.io.IOException;
 import java.io.InputStream;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.Map;
 import java.util.Optional;
 
 public class RenderPipelineBuilderWrapper
@@ -97,6 +99,16 @@ public class RenderPipelineBuilderWrapper
 		return this;
 	}
 	
+	#if MC_VER >= MC_26_2_0
+	/** RGBA8 if none are given */
+	private final ArrayList<GpuFormat> colorTargetFormats = new ArrayList<>();
+	public RenderPipelineBuilderWrapper withColorTargetFormat(GpuFormat format)
+	{
+		this.colorTargetFormats.add(format);
+		return this;
+	}
+	#endif
+	
 	private BlendFunction blendFunction = null;
 	public RenderPipelineBuilderWrapper withBlend(BlendFunction blendFunction)
 	{
@@ -115,6 +127,15 @@ public class RenderPipelineBuilderWrapper
 		this.depthTest = depthTest;
 		return this;
 	}
+	
+	#if MC_VER >= MC_26_2_0
+	private boolean hasDepthTarget = true;
+	public RenderPipelineBuilderWrapper withoutDepthTarget()
+	{
+		this.hasDepthTarget = false;
+		return this;
+	}
+	#endif
 	
 	public RenderPipelineBuilderWrapper withFaceCulling(boolean culling)
 	{
@@ -196,6 +217,15 @@ public class RenderPipelineBuilderWrapper
 		return this;
 	}
 
+	#if MC_VER >= MC_26_2_0
+	private final LinkedHashMap<String, GpuFormat> texelBufferFormatByName = new LinkedHashMap<>();
+	public RenderPipelineBuilderWrapper withTexelBuffer(String name, GpuFormat format)
+	{
+		this.texelBufferFormatByName.put(name, format);
+		return this;
+	}
+	#endif
+
 	private VertexFormat vertexFormat = null;
 	public RenderPipelineBuilderWrapper withVertexFormat(VertexFormat vertexFormat)
 	{
@@ -209,6 +239,14 @@ public class RenderPipelineBuilderWrapper
 		this.vertexMode = vertexMode;
 		return this;
 	}
+	
+	#if MC_VER >= MC_26_2_0
+	public RenderPipelineBuilderWrapper withShaderDefine(String name, int value)
+	{
+		this.blazePipelineBuilder.withShaderDefine(name, value);
+		return this;
+	}
+	#endif
 	
 	public RenderPipelineBuilderWrapper withVertexShader(String scriptResourcePath) { return this.withShader(EDhShaderType.VERTEX, scriptResourcePath); }
 	public RenderPipelineBuilderWrapper withFragmentShader(String scriptResourcePath) { return this.withShader(EDhShaderType.FRAGMENT, scriptResourcePath); }
@@ -310,7 +348,14 @@ public class RenderPipelineBuilderWrapper
 				default:
 					throw new UnsupportedOperationException("No depth test defined for type ["+this.depthTest+"].");
 			}
+			#if MC_VER <= MC_26_1_2
 			this.blazePipelineBuilder.withDepthStencilState(new DepthStencilState(compareOp, this.writeDepth));
+			#else
+			Optional<DepthStencilState> depthStencilState = this.hasDepthTarget
+				? Optional.of(new DepthStencilState(compareOp, this.writeDepth))
+				: Optional.empty();
+			this.blazePipelineBuilder.withDepthStencilState(depthStencilState);
+			#endif
 			
 			#if MC_VER <= MC_26_1_2
 			this.blazePipelineBuilder.withColorTargetState(
@@ -320,20 +365,32 @@ public class RenderPipelineBuilderWrapper
 				)
 			);
 			#elif MC_VER <= MC_26_3_0
-			this.blazePipelineBuilder.withColorTargetState(
-				new ColorTargetState(
-					Optional.ofNullable(this.blendFunction),
-					GpuFormat.RGBA8_UNORM,
-					this.writeColor ? ColorTargetState.WRITE_ALL : ColorTargetState.WRITE_NONE
-				)
-			);
+			if (this.colorTargetFormats.isEmpty())
+			{
+				this.colorTargetFormats.add(GpuFormat.RGBA8_UNORM);
+			}
+			for (int i = 0; i < this.colorTargetFormats.size(); i++)
+			{
+				this.blazePipelineBuilder.withColorTargetState(i,
+					new ColorTargetState(
+						Optional.ofNullable(this.blendFunction),
+						this.colorTargetFormats.get(i),
+						this.writeColor ? ColorTargetState.WRITE_ALL : ColorTargetState.WRITE_NONE
+					)
+				);
+			}
 			#else
-			this.blazePipelineBuilder.withColorTargetState(
-				new ColorTargetState(
-					Optional.ofNullable(this.blendFunction),
-					15 /* writeMask */ // TODO what does this "15" represent? James just copied it from MC's internal method 
-				)
-			);
+			// the formats come from the render pass
+			int colorTargetCount = Math.max(this.colorTargetFormats.size(), 1);
+			for (int i = 0; i < colorTargetCount; i++)
+			{
+				this.blazePipelineBuilder.withColorTargetState(i,
+					new ColorTargetState(
+						Optional.ofNullable(this.blendFunction),
+						this.writeColor ? ColorTargetState.WRITE_ALL : ColorTargetState.WRITE_NONE
+					)
+				);
+			}
 			#endif
 			
 			#endif
@@ -376,6 +433,9 @@ public class RenderPipelineBuilderWrapper
 					break;
 				case LINES:
 					primitiveTopology = PrimitiveTopology.DEBUG_LINES;
+					break;
+				case POINTS:
+					primitiveTopology = PrimitiveTopology.POINTS;
 					break;
 				
 				default:
@@ -420,6 +480,11 @@ public class RenderPipelineBuilderWrapper
 				bindGroupBuilder.withUniform(name, UniformType.TEXEL_BUFFER, GpuFormat.RGBA32_UINT);
 			}
 			
+			for (Map.Entry<String, GpuFormat> texelBuffer : this.texelBufferFormatByName.entrySet())
+			{
+				bindGroupBuilder.withUniform(texelBuffer.getKey(), UniformType.TEXEL_BUFFER, texelBuffer.getValue());
+			}
+
 			BindGroupLayout bindGroup = bindGroupBuilder.build();
 			this.blazePipelineBuilder.withBindGroupLayout(bindGroup);
 			#endif
@@ -480,7 +545,8 @@ public class RenderPipelineBuilderWrapper
 	{
 		TRIANGLES,
 		TRIANGLE_FAN,
-		LINES;
+		LINES,
+		POINTS;
 	}
 	
 	public enum EDhDepthTest

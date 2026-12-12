@@ -22,6 +22,8 @@ import com.mojang.blaze3d.systems.GpuDevice;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.textures.*;
 #else
+import com.mojang.renderpearl.api.buffers.GpuBuffer;
+import com.mojang.renderpearl.api.buffers.GpuBufferSlice;
 import com.mojang.renderpearl.api.commands.CommandEncoder;
 import com.mojang.renderpearl.api.device.GpuDevice;
 import com.mojang.blaze3d.systems.RenderSystem;
@@ -128,6 +130,24 @@ public class BlazeTextureWrapper implements IDhBlazeTexture, IDhApiBlazeTextureW
 			1,
 			true);
 	}
+	#if MC_VER >= MC_26_2_0
+	public static BlazeTextureWrapper createFloat(String name)
+	{
+		return new BlazeTextureWrapper(name,
+			GpuFormat.R32_FLOAT,
+			FilterMode.NEAREST,
+			1, 1,
+			false);
+	}
+	public static BlazeTextureWrapper createUnsignedInt(String name)
+	{
+		return new BlazeTextureWrapper(name,
+			GpuFormat.R32_UINT,
+			FilterMode.NEAREST,
+			1, 1,
+			false);
+	}
+	#endif
 	
 	private BlazeTextureWrapper(
 		String name, 
@@ -198,13 +218,25 @@ public class BlazeTextureWrapper implements IDhBlazeTexture, IDhApiBlazeTextureW
 			destinationX, destinationY,
 			width, height
 		); 
-		#else
+		#elif MC_VER <= MC_26_2_0
 		COMMAND_ENCODER.writeToTexture(
 			this.texture,
 			pixelBuffer,
 			mipLevel, /*depthOrLayer*/ 0,
 			destinationX, destinationY,
 			width, height
+		);
+		#else
+		// Vulkan needs the upload aligned to the texel size
+		GpuBufferSlice uploadSlice = COMMAND_ENCODER.transientMemory().uploadStaging(pixelBuffer, this.textureFormat.blockSize(), GpuBuffer.USAGE_COPY_SRC);
+		COMMAND_ENCODER.copyBufferToTexture(
+			uploadSlice,
+			/*sourceX*/ 0, /*sourceY*/ 0,
+			width, height,
+			this.texture,
+			destinationX, destinationY,
+			width, height,
+			mipLevel, /*depthOrLayer*/ 0
 		);
 		#endif
 	}
@@ -218,6 +250,19 @@ public class BlazeTextureWrapper implements IDhBlazeTexture, IDhApiBlazeTextureW
 	//=======//
 	//region
 	
+	/** made again by the next resize */
+	public void close()
+	{
+		if (this.texture != null)
+		{
+			this.texture.close();
+			this.textureView.close();
+			this.texture = null;
+			this.width = -1;
+			this.height = -1;
+		}
+	}
+
 	/**
 	 * does nothing if the texture is already created and the correct size 
 	 * @return true if the texture was (re)created
@@ -285,7 +330,7 @@ public class BlazeTextureWrapper implements IDhBlazeTexture, IDhApiBlazeTextureW
 				AddressMode.CLAMP_TO_EDGE, AddressMode.CLAMP_TO_EDGE, // U,V
 				this.samplerFilterMode, this.samplerFilterMode, // minFilter, magFilter
 				this.maxAnisotropy,
-				OptionalDouble.empty() // maxLod
+				OptionalDouble.of(this.mipLevelCount - 1) // maxLod
 			);
 		}
 	}

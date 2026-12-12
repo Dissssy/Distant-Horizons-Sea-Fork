@@ -117,7 +117,7 @@ public class BlazeDhRenderApiDefinition extends AbstractDhApiRenderDefinition
 	//===========//
 	//region factories
 	
-	@Override public IDhApiVertexBufferWrapper createVboWrapper(String name) { return new BlazeVertexBufferWrapper(name); }
+	@Override public IDhApiVertexBufferWrapper createVboWrapper(String name) { return new BlazeVertexBufferWrapper(); }
 	@Override public IDhApiTerrainContainerUniformBufferWrapper createLodContainerUniformWrapper() { return new BlazeLodUniformBufferWrapper(); }
 	@Override public IDhApiGenericObjectVertexBufferContainer createGenericObjectVboContainer() { return new BlazeGenericObjectVertexContainer(); }
 	
