@@ -97,11 +97,75 @@ public final class RoughSurfaceDensitySampler
 	private final int cacheCount;
 	private final ThreadLocal<DhCacheContainer> cacheThreadLocal = new ThreadLocal<>();
 	
+	/** how many random points the fast sampler is checked against Minecraft's sampler before it's used */
+	private static final int FAST_SAMPLER_VERIFY_POINT_COUNT = 1024;
+	/** null if unsupported or not identical for this world */
+	private final FastDensityGraph fastGraph;
+	private final ThreadLocal<FastDensityGraph.Ev> fastEvThreadLocal;
+	/** re-read from the config whenever a surface generation task starts, so the option can be toggled live */
+	private volatile boolean fastGraphEnabled = false;
+	
 	public RoughSurfaceDensitySampler(RandomState randomState, DensityFunction densityFunction)
 	{
 		DhCacheRoot root = new DhCacheRoot(densityFunction);
 		this.densitySampler = randomState.getSampler(root);
 		this.cacheCount = root.cacheCount;
+		
+		// always built (~0.1-0.2 sec) so the experimental option can be turned on without reloading the world
+		this.fastGraph = this.tryCreateFastGraph(randomState, densityFunction);
+		FastDensityGraph graph = this.fastGraph;
+		this.fastEvThreadLocal = (graph != null) ? ThreadLocal.withInitial(graph::newEv) : null;
+		this.fastGraphEnabled = (graph != null) && Config.Common.WorldGenerator.Experimental.fastRoughSurfaceSampler.get();
+	}
+	
+	/** builds the fast graph and checks it on random points; null if it can't be built or any value differs */
+	private FastDensityGraph tryCreateFastGraph(RandomState randomState, DensityFunction densityFunction)
+	{
+		try
+		{
+			long startNs = System.nanoTime();
+			// built from DH's compiled sampler; opaque nodes get a DH cache container per thread
+			FastDensityGraph graph = new FastDensityGraph(this.densitySampler, () -> new DhCacheContainer(this.cacheCount, this.densitySampler).samplerContext);
+			
+			DhCacheContainer reference = new DhCacheContainer(this.cacheCount, this.densitySampler);
+			FastDensityGraph.Ev ev = graph.newEv();
+			java.util.SplittableRandom random = new java.util.SplittableRandom(randomState.seed());
+			for (int i = 0; i < FAST_SAMPLER_VERIFY_POINT_COUNT; i++)
+			{
+				int x = random.nextInt(-30_000_000, 30_000_000);
+				int y = random.nextInt(-64, 320);
+				int z = random.nextInt(-30_000_000, 30_000_000);
+				if (i < FAST_SAMPLER_VERIFY_POINT_COUNT / 2)
+				{
+					// mostly near spawn, where people actually play
+					x = x / 1000;
+					z = z / 1000;
+				}
+				
+				float expected = reference.densityBound.sampleValue(x, y, z);
+				float actual = graph.root.eval(ev, x, y, z);
+				if (Float.floatToIntBits(expected) != Float.floatToIntBits(actual))
+				{
+					String details;
+					try { details = graph.diagnose(new DhCacheContainer(this.cacheCount, this.densitySampler).samplerContext, x, y, z); }
+					catch (Throwable t) { details = " (diagnostics failed: " + t + ")"; }
+					LOGGER.warn("Fast rough surface sampler disabled for this world: it gave [" + actual + "] instead of [" + expected + "] at [" + x + ", " + y + ", " + z + "]. "
+						+ "Opaque nodes: " + graph.opaqueClasses + ". Differing nodes:" + details);
+					return null;
+				}
+			}
+			
+			LOGGER.info("Fast rough surface sampler available (" + (Config.Common.WorldGenerator.Experimental.fastRoughSurfaceSampler.get() ? "enabled" : "disabled in the config") + "): "
+				+ "[" + graph.nodes.size() + "] density nodes, [" + graph.leaves.size() + "] noise octaves, "
+				+ "verified on [" + FAST_SAMPLER_VERIFY_POINT_COUNT + "] points in [" + ((System.nanoTime() - startNs) / 1_000_000) + "] ms."
+				+ (graph.opaqueClasses.isEmpty() ? "" : " Evaluated through Minecraft's sampler: " + graph.opaqueClasses + "."));
+			return graph;
+		}
+		catch (Throwable e)
+		{
+			LOGGER.info("Fast rough surface sampler not available for this world, using Minecraft's sampler. Reason: [" + e.getMessage() + "].");
+			return null;
+		}
 	}
 	
 	#endif
@@ -117,6 +181,16 @@ public final class RoughSurfaceDensitySampler
 	
 	public void createThreadLocal()
 	{
+		#if MC_VER <= MC_26_2_0
+		#else
+		boolean enabled = (this.fastGraph != null) && Config.Common.WorldGenerator.Experimental.fastRoughSurfaceSampler.get();
+		if (enabled != this.fastGraphEnabled)
+		{
+			this.fastGraphEnabled = enabled;
+			LOGGER.info("Fast rough surface sampler " + (enabled ? "enabled" : "disabled") + ".");
+		}
+		#endif
+		
 		// don't try creating a local cache if it failed before
 		if (this.useUncachedFallback)
 		{
@@ -337,7 +411,14 @@ public final class RoughSurfaceDensitySampler
 	#else
 	
 	public float sampleValue(int x, int y, int z)
-	{ return this.getCacheContainer().densityBound.sampleValue(x, y, z); }
+	{
+		if (this.fastGraphEnabled)
+		{
+			return this.fastGraph.root.eval(this.fastEvThreadLocal.get(), x, y, z);
+		}
+		
+		return this.getCacheContainer().densityBound.sampleValue(x, y, z);
+	}
 	
 	//void sampleVolume(DensityBuffer output, DensityVolume volume)
 	//{ this.activeRequest().bound.sampleVolume(output, volume); }
@@ -358,6 +439,7 @@ public final class RoughSurfaceDensitySampler
 	{
 		private final DhCacheCell[] cacheCells;
 		private final DensitySampler.Bound densityBound;
+		private final SamplerContext samplerContext;
 		
 		private DhCacheContainer(int count, DensitySampler sampler) 
 		{
@@ -367,7 +449,8 @@ public final class RoughSurfaceDensitySampler
 				.set(Beardifier.CONTEXT_KEY, Beardifier.EMPTY)
 				.set(CACHE_CONTEXT_KEY, this)
 				.build();
-			this.densityBound = sampler.bind(SamplerContext.builder().setUserFields(fields).build());
+			this.samplerContext = SamplerContext.builder().setUserFields(fields).build();
+			this.densityBound = sampler.bind(this.samplerContext);
 		}
 		
 		private DhCacheCell getCacheCell(int index)
