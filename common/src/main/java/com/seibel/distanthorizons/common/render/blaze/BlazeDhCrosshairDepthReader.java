@@ -38,6 +38,7 @@ import com.mojang.renderpearl.api.buffers.GpuBufferSlice;
 import com.mojang.renderpearl.api.commands.CommandEncoder;
 import com.mojang.renderpearl.api.commands.GpuFence;
 import com.mojang.renderpearl.api.device.GpuDevice;
+import com.mojang.renderpearl.backend.opengl.GlTexture;
 import com.mojang.blaze3d.systems.RenderSystem;
 #endif
 
@@ -62,7 +63,7 @@ public class BlazeDhCrosshairDepthReader
 	private GpuBuffer depthBuffer;
 	/** null when no copy is running */
 	private GpuFence copyFence;
-	#if MC_VER <= MC_26_2_0
+	#if MC_VER <= MC_26_3_0
 	/** used on MC's OpenGL backend */
 	private GlDhFramebuffer glDepthFramebuffer;
 	#endif
@@ -74,8 +75,8 @@ public class BlazeDhCrosshairDepthReader
 	/** does nothing if a read is already in progress (doesn't block/stutter the frame) */
 	public void tryRead(BlazeTextureWrapper depthTexture, DhApiRenderParam renderParams)
 	{
-		#if MC_VER <= MC_26_2_0
-		// MC's OpenGL copy can't read depth textures before 26.3
+		#if MC_VER <= MC_26_3_0
+		// MC's OpenGL depth copy is broken before 26.4
 		if (MinecraftRenderWrapper.INSTANCE.getMcRenderingApi() == EDhApiRenderingApi.OPEN_GL
 			&& !depthTexture.isEmpty())
 		{
