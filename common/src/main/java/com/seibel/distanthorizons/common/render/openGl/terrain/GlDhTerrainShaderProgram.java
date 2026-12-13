@@ -109,6 +109,8 @@ public class GlDhTerrainShaderProgram extends GlShaderProgram implements IDhApiS
 	public int uNoiseIntensity = -1;
 	public int uNoiseDropoff = -1;
 	
+	public int uIsTransparentPass = -1;
+
 	// Debug Uniform
 	public int uIsWhiteWorld = -1;
 	
@@ -162,6 +164,8 @@ public class GlDhTerrainShaderProgram extends GlShaderProgram implements IDhApiS
 		this.uNoiseSteps = this.getUniformLocation("uNoiseSteps");
 		this.uNoiseIntensity = this.getUniformLocation("uNoiseIntensity");
 		this.uNoiseDropoff = this.getUniformLocation("uNoiseDropoff");
+
+		this.uIsTransparentPass = this.getUniformLocation("uIsTransparentPass");
 		
 		// Debug Uniform
 		this.uIsWhiteWorld = this.getUniformLocation("uIsWhiteWorld");
@@ -378,6 +382,9 @@ public class GlDhTerrainShaderProgram extends GlShaderProgram implements IDhApiS
 	{
 		boolean opaquePass = (renderPass != EDhApiTerrainRenderPass.TRANSPARENT);
 		
+		super.bind();
+		this.setUniform(this.uIsTransparentPass, !opaquePass);
+
 		//=======================//
 		// debug wireframe setup //
 		//=======================//

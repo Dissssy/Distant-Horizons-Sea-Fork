@@ -283,6 +283,7 @@ public class BlazeDhTerrainRenderer implements IDhApiTerrainRenderer
 					.putInt(Config.Client.Advanced.Graphics.NoiseTexture.noiseDropoff.get()) // uNoiseDropoff
 					.putInt(Config.Client.Advanced.Graphics.Quality.ditherDhFade.get() ? 1 : 0) // uDitherDhRendering
 					.putInt(Config.Client.Advanced.Graphics.NoiseTexture.enableNoiseTexture.get() ? 1 : 0) // uNoiseEnabled
+					.putInt(!opaquePass ? 1 : 0) // uIsTransparentPass
 					.finishAndUpload()
 				;
 			}

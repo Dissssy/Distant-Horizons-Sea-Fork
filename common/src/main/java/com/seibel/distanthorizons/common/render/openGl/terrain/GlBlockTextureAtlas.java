@@ -22,6 +22,8 @@ package com.seibel.distanthorizons.common.render.openGl.terrain;
 import com.seibel.distanthorizons.api.interfaces.render.renderDef.IDhApiBlockTextureAtlas;
 import com.seibel.distanthorizons.common.wrappers.minecraft.MinecraftGLWrapper;
 import com.seibel.distanthorizons.core.dataObjects.render.textures.BlockRenderRegistry;
+import com.seibel.distanthorizons.core.render.DhBlockTextureAtlasUploadHandler;
+import com.seibel.distanthorizons.coreapi.util.BitShiftUtil;
 import com.seibel.distanthorizons.coreapi.util.TextureUtil;
 import com.seibel.distanthorizons.lwjgl.GL12;
 import org.lwjgl.opengl.GL11;
@@ -101,6 +103,19 @@ public class GlBlockTextureAtlas implements IDhApiBlockTextureAtlas
 		// mip limiting is necessary to prevent mipping outside a given block
 		int mipLevels = (int)Math.sqrt(TextureUtil.TEXTURE_WIDTH_AND_HEIGHT);
 		LWJGL.glTexParameteri(GL11.GL_TEXTURE_2D, GL12.GL_TEXTURE_MAX_LEVEL, mipLevels);
+
+		// each tile uploads its own mip levels
+		for (int mipLevel = 1; mipLevel <= mipLevels; mipLevel++)
+		{
+			LWJGL.glTexImage2D(
+				GL11.GL_TEXTURE_2D, mipLevel,
+				GL11.GL_RGBA8,
+				BitShiftUtil.divideByPowerOfTwo(width, mipLevel), BitShiftUtil.divideByPowerOfTwo(height, mipLevel),
+				0,
+				GL11.GL_RGBA, GL11.GL_UNSIGNED_BYTE,
+				(ByteBuffer) null
+			);
+		}
 	}
 	
 	public int getTextureId() { return this.textureId; }
@@ -145,7 +160,8 @@ public class GlBlockTextureAtlas implements IDhApiBlockTextureAtlas
 		
 		LWJGL.glBindTexture(GL11.GL_TEXTURE_2D, this.textureId);
 		
-		LWJGL.glPixelStorei(GL11.GL_UNPACK_ROW_LENGTH, TextureUtil.TEXTURE_WIDTH_AND_HEIGHT);
+		// rows are as wide as each mip level
+		LWJGL.glPixelStorei(GL11.GL_UNPACK_ROW_LENGTH, 0);
 		LWJGL.glPixelStorei(GL11.GL_UNPACK_SKIP_PIXELS, 0);
 		LWJGL.glPixelStorei(GL11.GL_UNPACK_SKIP_ROWS, 0);
 		LWJGL.glPixelStorei(GL11.GL_UNPACK_ALIGNMENT, 1);
@@ -154,18 +170,20 @@ public class GlBlockTextureAtlas implements IDhApiBlockTextureAtlas
 	@Override
 	public void writeToTexture(ByteBuffer pixelBuffer, int destinationX, int destinationY, int tileWidth, int tileHeight)
 	{
-		LWJGL.glTexSubImage2D(
-			GL11.GL_TEXTURE_2D, 0,
-			destinationX, destinationY,
-			tileWidth, tileHeight,
-			GL11.GL_RGBA, GL11.GL_UNSIGNED_BYTE, pixelBuffer
-		);
+		DhBlockTextureAtlasUploadHandler.writeMipLevels(pixelBuffer, tileWidth, tileHeight, (levelData, mipLevel, size) ->
+		{
+			LWJGL.glTexSubImage2D(
+				GL11.GL_TEXTURE_2D, mipLevel,
+				BitShiftUtil.divideByPowerOfTwo(destinationX, mipLevel), BitShiftUtil.divideByPowerOfTwo(destinationY, mipLevel),
+				size, size,
+				GL11.GL_RGBA, GL11.GL_UNSIGNED_BYTE, levelData
+			);
+		});
 	}
 	
 	@Override
 	public void afterWriteToTexture()
 	{
-		LWJGL.glGenerateMipmap(GL11.GL_TEXTURE_2D);
 		this.uploadGlState.close();
 	}
 	
