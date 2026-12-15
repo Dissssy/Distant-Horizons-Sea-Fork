@@ -167,7 +167,9 @@ public class RenderHelper
 
     public static void disableFogDuringSetup() 
     {
-        if (!MixinVanillaFogCommon.cancelFog()) 
+        boolean cancelFog = MixinVanillaFogCommon.cancelFog();
+        ClientApi.RENDER_STATE.vanillaFogEnabled = !cancelFog;
+        if (!cancelFog)
 		{
             return;
         }
