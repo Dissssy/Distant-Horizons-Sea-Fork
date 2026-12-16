@@ -1,6 +1,7 @@
 package com.seibel.distanthorizons.common.wrappers.worldGeneration;
 
 import com.seibel.distanthorizons.api.DhApi;
+import com.seibel.distanthorizons.api.enums.worldGeneration.EDhApiDistantGeneratorMode;
 import com.seibel.distanthorizons.common.util.threading.ServerThreadTaskHandler;
 import com.seibel.distanthorizons.common.wrappers.McObjectConverter;
 import com.seibel.distanthorizons.common.wrappers.chunk.ChunkWrapper;
@@ -277,11 +278,69 @@ public class DhInternalServerGenerator
 		#endif
 	}
 	
+	#if MC_VER <= MC_1_12_2
+	private CompletableFuture<ChunkWrapper> requestPreExistingChunkAsync(ChunkPos chunkPos)
+	{
+		return ServerThreadTaskHandler.INSTANCE.queueTask(() ->
+		{
+			if (this.closed || !this.isLevelLoaded())
+			{
+				return null;
+			}
+			
+			WorldServer level = this.params.mcServerLevel;
+			ChunkProviderServer provider = (ChunkProviderServer) level.getChunkProvider();
+			
+			try
+			{
+				// an already loaded chunk is newer than the one on disk
+				#if MC_VER <= MC_1_7_10
+				Chunk chunk = (Chunk) provider.loadedChunkHashMap.getValueByKey(ChunkCoordIntPair.chunkXZ2Int(chunkPos.x, chunkPos.z));
+				if(chunk == null)
+				{
+					provider.currentChunkLoader.loadChunk(level, chunkPos.x, chunkPos.z);
+				}
+				#else
+				Chunk chunk = provider.getLoadedChunk(chunkPos.x, chunkPos.z);
+				if (chunk == null)
+				{
+					chunk = provider.chunkLoader.loadChunk(level, chunkPos.x, chunkPos.z);
+				}
+				#endif
+				
+				// skip unpopulated chunks
+				#if MC_VER <= MC_1_7_10
+				if (chunk == null
+					|| !chunk.isTerrainPopulated)
+				#else
+				if (chunk == null
+					|| !chunk.isTerrainPopulated())
+				#endif
+				{
+					return null;
+				}
+				
+				return new ChunkWrapper(chunk, this.dhServerLevel.getLevelWrapper());
+			} 
+			catch (Exception e)
+			{
+				CHUNK_LOAD_LOGGER.warn("Couldn't read chunk [" + chunkPos + "], error: [" + e.getMessage() + "].", e);
+				return null;
+			}
+		});
+	}
+	#endif
+	
 	public void generateChunksViaInternalServer(ChunkGenEvent genEvent)
 	{
 		this.runValidation();
 		
 		ArrayList<CompletableFuture<ChunkWrapper>> getChunkFutureList = new ArrayList<>();
+		
+		#if MC_VER <= MC_1_12_2
+		boolean preExistingOnly = (genEvent.generatorMode == EDhApiDistantGeneratorMode.PRE_EXISTING_ONLY);
+		#endif
+		
 		try
 		{
 			//=====================//
@@ -294,10 +353,17 @@ public class DhInternalServerGenerator
 				{
 					ChunkPos chunkPos = chunkPosIterator.next();
 					
+					CompletableFuture<ChunkWrapper> chunkFuture;
+					#if MC_VER <= MC_1_12_2
+					chunkFuture = preExistingOnly ? this.requestPreExistingChunkAsync(chunkPos) : this.requestChunkFromServerAsync(chunkPos);
+					#else
+					chunkFuture = this.requestChunkFromServerAsync(chunkPos);
+					#endif
+					
 					CompletableFuture<ChunkWrapper> requestChunkFuture;
 					
 					requestChunkFuture =
-						this.requestChunkFromServerAsync(chunkPos)
+						chunkFuture
 							// log errors if necessary
 							.whenCompleteAsync(
 								(chunk, throwable) ->
