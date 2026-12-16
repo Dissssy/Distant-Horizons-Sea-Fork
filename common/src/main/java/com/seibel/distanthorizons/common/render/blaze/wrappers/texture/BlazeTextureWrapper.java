@@ -22,8 +22,6 @@ import com.mojang.blaze3d.systems.GpuDevice;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.textures.*;
 #else
-import com.mojang.renderpearl.api.buffers.GpuBuffer;
-import com.mojang.renderpearl.api.buffers.GpuBufferSlice;
 import com.mojang.renderpearl.api.commands.CommandEncoder;
 import com.mojang.renderpearl.api.device.GpuDevice;
 import com.mojang.blaze3d.systems.RenderSystem;
@@ -218,25 +216,13 @@ public class BlazeTextureWrapper implements IDhBlazeTexture, IDhApiBlazeTextureW
 			destinationX, destinationY,
 			width, height
 		); 
-		#elif MC_VER <= MC_26_2_0
+		#else
 		COMMAND_ENCODER.writeToTexture(
 			this.texture,
 			pixelBuffer,
 			mipLevel, /*depthOrLayer*/ 0,
 			destinationX, destinationY,
 			width, height
-		);
-		#else
-		// Vulkan needs the upload aligned to the texel size
-		GpuBufferSlice uploadSlice = COMMAND_ENCODER.transientMemory().uploadStaging(pixelBuffer, this.textureFormat.blockSize(), GpuBuffer.USAGE_COPY_SRC);
-		COMMAND_ENCODER.copyBufferToTexture(
-			uploadSlice,
-			/*sourceX*/ 0, /*sourceY*/ 0,
-			width, height,
-			this.texture,
-			destinationX, destinationY,
-			width, height,
-			mipLevel, /*depthOrLayer*/ 0
 		);
 		#endif
 	}
@@ -330,7 +316,7 @@ public class BlazeTextureWrapper implements IDhBlazeTexture, IDhApiBlazeTextureW
 				AddressMode.CLAMP_TO_EDGE, AddressMode.CLAMP_TO_EDGE, // U,V
 				this.samplerFilterMode, this.samplerFilterMode, // minFilter, magFilter
 				this.maxAnisotropy,
-				OptionalDouble.of(this.mipLevelCount - 1) // maxLod
+				OptionalDouble.empty() // maxLod
 			);
 		}
 	}

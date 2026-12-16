@@ -1102,20 +1102,6 @@ public class LWJGL2Service implements ILWJGLService
 		GL11.glReadPixels(x, y, width, height, format, type, pixels);
 	}
 	
-	@Override
-	public void glDrawBuffers(int[] buffers)
-	{
-		IntBuffer buf = (IntBuffer) MemoryUtilities.memAllocInt(buffers.length).put(buffers).flip();
-		GL20.glDrawBuffers(buf);
-		MemoryUtilities.memFree(buf);
-	}
-	
-	@Override
-	public void glReadBuffer(int buffer)
-	{
-		GL11.glReadBuffer(buffer);
-	}
-	
 	// ===================== STATE OPERATIONS =====================
 	
 	@Override

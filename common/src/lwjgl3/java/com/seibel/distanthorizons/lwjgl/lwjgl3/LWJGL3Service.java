@@ -894,18 +894,6 @@ public class LWJGL3Service implements ILWJGLService
 		GL11C.glReadPixels(x, y, width, height, format, type, pixels);
 	}
 	
-	@Override
-	public void glDrawBuffers(int[] buffers)
-	{
-		GL20C.glDrawBuffers(buffers);
-	}
-	
-	@Override
-	public void glReadBuffer(int buffer)
-	{
-		GL11C.glReadBuffer(buffer);
-	}
-	
 	// ===================== STATE OPERATIONS =====================
 
     @Override

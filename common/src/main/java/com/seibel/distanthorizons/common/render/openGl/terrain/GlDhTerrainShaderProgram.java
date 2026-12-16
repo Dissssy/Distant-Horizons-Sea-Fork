@@ -1,6 +1,5 @@
 package com.seibel.distanthorizons.common.render.openGl.terrain;
 
-import com.seibel.distanthorizons.api.enums.config.EDhApiDepthDirection;
 import com.seibel.distanthorizons.api.enums.rendering.EDhApiTerrainRenderPass;
 import com.seibel.distanthorizons.api.enums.rendering.EDhApiTerrainVertexFormat;
 import com.seibel.distanthorizons.api.interfaces.override.rendering.IDhApiShaderProgram;
@@ -445,12 +444,13 @@ public class GlDhTerrainShaderProgram extends GlShaderProgram implements IDhApiS
 		}
 	}
 	
-	/** draws with the bound commands */
-	private static void renderFromCluster(OcclusionCluster cluster, OcclusionCluster.Slot slot, int firstCommand, int commandCount)
+	/** draws with the given commands */
+	private static void renderFromCluster(OcclusionCluster cluster, OcclusionCluster.Slot slot, int commandBuffer, int firstCommand, int commandCount)
 	{
 		GlQuadIndexBuffer quadIbo = ((GlTerrainVertexBuffer) cluster.largestBuffer).getQuadIBO();
 		quadIbo.bind();
 		GlDhMetaRenderer.INSTANCE.shaderProgramForThisFrame.bindVertexBuffer(((GLVertexBuffer) cluster.getVertexBuffer(slot)).getId());
+		LWJGL.glBindBuffer(GL40.GL_DRAW_INDIRECT_BUFFER, commandBuffer);
 		LWJGL.glMultiDrawElementsIndirect(
 			GL11.GL_TRIANGLES,
 			quadIbo.getGlType(),
@@ -459,7 +459,7 @@ public class GlDhTerrainShaderProgram extends GlShaderProgram implements IDhApiS
 		quadIbo.unbind();
 	}
 	
-	/** one draw per slot */
+	/** up to two draws per slot */
 	private static void renderCluster(RenderParam renderEventParam, OcclusionCluster cluster, EOcclusionPhase occlusionPhase)
 	{
 		if (cluster.buffers.isEmpty())
@@ -472,7 +472,7 @@ public class GlDhTerrainShaderProgram extends GlShaderProgram implements IDhApiS
 		// drawn without culling once the slots can't grow
 		if (!cluster.canDrawFromCommands())
 		{
-			if (occlusionPhase != EOcclusionPhase.NEWLY_VISIBLE)
+			if (occlusionPhase != EOcclusionPhase.HIDDEN_AT_LAST_READ)
 			{
 				for (int i = 0; i < cluster.buffers.size(); i++)
 				{
@@ -482,51 +482,42 @@ public class GlDhTerrainShaderProgram extends GlShaderProgram implements IDhApiS
 			return;
 		}
 		
+		GlOcclusionCuller culler = GlOcclusionCuller.INSTANCE;
 		for (OcclusionCluster.Slot slot : cluster.slots)
 		{
-			int firstCommand = slot.index * AbstractOcclusionCuller.GROUPS_PER_SLOT;
-			renderFromCluster(cluster, slot, firstCommand, AbstractOcclusionCuller.GROUPS_PER_SLOT);
-		}
-	}
-
-	/** draws a container made while occlusion culling was off */
-	private static void renderSeparateBuffers(RenderParam renderEventParam, EDhApiTerrainRenderPass renderPass, LodBufferContainer bufferContainer)
-	{
-		setModelOffsetAndFireEvent(renderEventParam, bufferContainer);
-
-		IDhApiVertexBufferWrapper[] vertexBuffers = (renderPass == EDhApiTerrainRenderPass.OPAQUE_WITHOUT_SSAO)
-			? bufferContainer.getVboWithoutSsaoWrappers()
-			: bufferContainer.getVboOpaqueWrappers();
-		for (int i = 0; i < vertexBuffers.length; i++)
-		{
-			GlTerrainVertexBuffer vbo = (GlTerrainVertexBuffer) vertexBuffers[i];
-			if (vbo != null
-				&& vbo.canDraw())
+			// slots set up since the last read are tested first
+			if (!culler.hasDrawList(slot.index))
 			{
-				renderWholeBuffer(vbo);
+				if (occlusionPhase != EOcclusionPhase.VISIBLE_AT_LAST_READ)
+				{
+					int firstCommand = slot.index * AbstractOcclusionCuller.GROUPS_PER_SLOT;
+					renderFromCluster(cluster, slot, culler.getVisibleCommands(), firstCommand, AbstractOcclusionCuller.GROUPS_PER_SLOT);
+				}
+				continue;
+			}
+			
+			int visibleCommandCount = culler.visibleCommandCount[slot.index];
+			if (occlusionPhase != EOcclusionPhase.HIDDEN_AT_LAST_READ
+				&& visibleCommandCount != 0)
+			{
+				renderFromCluster(cluster, slot, culler.getDrawListCommands(), culler.firstVisibleCommand[slot.index], visibleCommandCount);
+			}
+			
+			int hiddenGroupCount = culler.hiddenGroupCount[slot.index];
+			if (occlusionPhase != EOcclusionPhase.VISIBLE_AT_LAST_READ
+				&& hiddenGroupCount != 0)
+			{
+				renderFromCluster(cluster, slot, culler.getHiddenGroupCommands(), culler.firstHiddenGroup[slot.index], hiddenGroupCount);
 			}
 		}
 	}
-	
+
 	private void renderBuffers(
 		RenderParam renderEventParam, EDhApiTerrainRenderPass renderPass,
 		IDhApiReadOnlyList<? extends IDhApiTerrainBufferContainer> bufferContainers,
 		EOcclusionPhase occlusionPhase)
 	{
 		boolean opaquePass = (renderPass != EDhApiTerrainRenderPass.TRANSPARENT);
-		
-		if (occlusionPhase == EOcclusionPhase.VISIBLE_LAST_FRAME)
-		{
-			LWJGL.glBindBuffer(GL40.GL_DRAW_INDIRECT_BUFFER, GlOcclusionCuller.INSTANCE.getVisibleLastFrameCommands());
-		}
-		else if (occlusionPhase == EOcclusionPhase.NEWLY_VISIBLE)
-		{
-			LWJGL.glBindBuffer(GL40.GL_DRAW_INDIRECT_BUFFER, GlOcclusionCuller.INSTANCE.getNewlyVisibleCommands());
-		}
-		else if (occlusionPhase == EOcclusionPhase.VISIBLE)
-		{
-			LWJGL.glBindBuffer(GL40.GL_DRAW_INDIRECT_BUFFER, GlOcclusionCuller.INSTANCE.getVisibleCommands());
-		}
 		
 		if (opaquePass
 			&& occlusionPhase != EOcclusionPhase.NONE)
@@ -538,18 +529,6 @@ public class GlDhTerrainShaderProgram extends GlShaderProgram implements IDhApiS
 			for (int i = 0; i < clusters.size(); i++)
 			{
 				renderCluster(renderEventParam, clusters.get(i), occlusionPhase);
-			}
-
-			// containers made while occlusion culling was off aren't culled
-			if (occlusionPhase != EOcclusionPhase.NEWLY_VISIBLE)
-			{
-				ArrayList<LodBufferContainer> separateContainers = (renderPass == EDhApiTerrainRenderPass.OPAQUE_WITHOUT_SSAO)
-					? GlOcclusionCuller.INSTANCE.separateWithoutSsaoContainers
-					: GlOcclusionCuller.INSTANCE.separateOpaqueContainers;
-				for (int i = 0; i < separateContainers.size(); i++)
-				{
-					renderSeparateBuffers(renderEventParam, renderPass, separateContainers.get(i));
-				}
 			}
 		}
 		else
@@ -656,15 +635,13 @@ public class GlDhTerrainShaderProgram extends GlShaderProgram implements IDhApiS
 		
 		if (bufferContainers != null)
 		{
-			boolean occlusionCulling = GlOcclusionCuller.INSTANCE.isEnabled()
-				// the test only reads reverse Z depth
-				&& (renderEventParam.renderDefinition.getDepthDirection() == EDhApiDepthDirection.REVERSE_Z)
+			boolean occlusionCulling = AbstractOcclusionCuller.isEnabled(renderEventParam.renderDefinition)
 				// transparent LODs aren't culled
 				&& (renderPass != EDhApiTerrainRenderPass.TRANSPARENT);
 			// later passes reuse the opaque pass's test
 			boolean runOcclusionTest = occlusionCulling
 				&& (renderPass == EDhApiTerrainRenderPass.OPAQUE);
-			if (!Config.Client.Advanced.Graphics.Experimental.occlusionCulling.get())
+			if (!LodBufferContainer.usesClusters(renderEventParam.renderDefinition))
 			{
 				GlOcclusionCuller.INSTANCE.releaseSlots();
 			}
@@ -678,13 +655,13 @@ public class GlDhTerrainShaderProgram extends GlShaderProgram implements IDhApiS
 			if (runOcclusionTest)
 			{
 				GlOcclusionCuller.INSTANCE.prepareFrame(bufferContainers);
-				this.renderBuffers(renderEventParam, renderPass, bufferContainers, EOcclusionPhase.VISIBLE_LAST_FRAME);
+				this.renderBuffers(renderEventParam, renderPass, bufferContainers, EOcclusionPhase.VISIBLE_AT_LAST_READ);
 				GlOcclusionCuller.INSTANCE.runTest(renderEventParam, getEarthRadiusInBlocks(), getClipDistanceInBlocks());
-				this.renderBuffers(renderEventParam, renderPass, bufferContainers, EOcclusionPhase.NEWLY_VISIBLE);
+				this.renderBuffers(renderEventParam, renderPass, bufferContainers, EOcclusionPhase.HIDDEN_AT_LAST_READ);
 			}
 			else if (occlusionCulling)
 			{
-				this.renderBuffers(renderEventParam, renderPass, bufferContainers, EOcclusionPhase.VISIBLE);
+				this.renderBuffers(renderEventParam, renderPass, bufferContainers, EOcclusionPhase.BOTH);
 			}
 			else
 			{
@@ -730,12 +707,12 @@ public class GlDhTerrainShaderProgram extends GlShaderProgram implements IDhApiS
 	{
 		/** draws every buffer normally */
 		NONE,
-		/** draws last frame's visible groups */
-		VISIBLE_LAST_FRAME,
-		/** draws the groups that just became visible */
-		NEWLY_VISIBLE,
-		/** draws this frame's visible groups */
-		VISIBLE;
+		/** draws the groups visible at the last read */
+		VISIBLE_AT_LAST_READ,
+		/** draws the groups hidden at the last read that are visible now */
+		HIDDEN_AT_LAST_READ,
+		/** draws both after the test */
+		BOTH;
 	}
 	
 	//endregion

@@ -100,11 +100,10 @@ public class RenderPipelineBuilderWrapper
 	}
 	
 	#if MC_VER >= MC_26_2_0
-	/** RGBA8 if none are given */
-	private final ArrayList<GpuFormat> colorTargetFormats = new ArrayList<>();
+	private GpuFormat colorTargetFormat = GpuFormat.RGBA8_UNORM;
 	public RenderPipelineBuilderWrapper withColorTargetFormat(GpuFormat format)
 	{
-		this.colorTargetFormats.add(format);
+		this.colorTargetFormat = format;
 		return this;
 	}
 	#endif
@@ -364,32 +363,20 @@ public class RenderPipelineBuilderWrapper
 				)
 			);
 			#elif MC_VER <= MC_26_3_0
-			if (this.colorTargetFormats.isEmpty())
-			{
-				this.colorTargetFormats.add(GpuFormat.RGBA8_UNORM);
-			}
-			for (int i = 0; i < this.colorTargetFormats.size(); i++)
-			{
-				this.blazePipelineBuilder.withColorTargetState(i,
-					new ColorTargetState(
-						Optional.ofNullable(this.blendFunction),
-						this.colorTargetFormats.get(i),
-						this.writeColor ? ColorTargetState.WRITE_ALL : ColorTargetState.WRITE_NONE
-					)
-				);
-			}
+			this.blazePipelineBuilder.withColorTargetState(
+				new ColorTargetState(
+					Optional.ofNullable(this.blendFunction),
+					this.colorTargetFormat,
+					this.writeColor ? ColorTargetState.WRITE_ALL : ColorTargetState.WRITE_NONE
+				)
+			);
 			#else
-			// the formats come from the render pass
-			int colorTargetCount = Math.max(this.colorTargetFormats.size(), 1);
-			for (int i = 0; i < colorTargetCount; i++)
-			{
-				this.blazePipelineBuilder.withColorTargetState(i,
-					new ColorTargetState(
-						Optional.ofNullable(this.blendFunction),
-						this.writeColor ? ColorTargetState.WRITE_ALL : ColorTargetState.WRITE_NONE
-					)
-				);
-			}
+			this.blazePipelineBuilder.withColorTargetState(
+				new ColorTargetState(
+					Optional.ofNullable(this.blendFunction),
+					15 /* writeMask */ // TODO what does this "15" represent? James just copied it from MC's internal method 
+				)
+			);
 			#endif
 			
 			#endif

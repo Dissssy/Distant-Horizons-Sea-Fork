@@ -42,14 +42,7 @@ public class GlClusterVertexAllocator extends AbstractClusterVertexAllocator<GLV
 	protected void writeBuffer(GLVertexBuffer buffer, long byteOffset, ByteBuffer data)
 	{
 		LWJGL.glBindBuffer(GL31.GL_COPY_WRITE_BUFFER, buffer.getId());
-		if (GLBuffer.shouldUploadToGpuInChunks(data.remaining()))
-		{
-			GLBuffer.subDataUploadInChunks(GL31.GL_COPY_WRITE_BUFFER, (int) byteOffset, data, GLBuffer.MAC_UPLOAD_CHUNK_BYTES);
-		}
-		else
-		{
-			LWJGL.glBufferSubData(GL31.GL_COPY_WRITE_BUFFER, byteOffset, data);
-		}
+		LWJGL.glBufferSubData(GL31.GL_COPY_WRITE_BUFFER, byteOffset, data);
 	}
 	
 	@Override

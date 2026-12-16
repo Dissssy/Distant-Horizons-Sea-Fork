@@ -7,14 +7,12 @@ public class BlazeDhTerrainRenderer {}
 
 #if MC_VER <= MC_26_2_0
 import com.mojang.blaze3d.buffers.GpuBuffer;
-import com.mojang.blaze3d.buffers.GpuBufferSlice;
 import com.mojang.blaze3d.pipeline.BlendFunction;
 import com.mojang.blaze3d.systems.CommandEncoder;
 import com.mojang.blaze3d.systems.GpuDevice;
 import com.mojang.blaze3d.systems.RenderSystem;
 #else
 import com.mojang.renderpearl.api.buffers.GpuBuffer;
-import com.mojang.renderpearl.api.buffers.GpuBufferSlice;
 import com.mojang.renderpearl.api.pipeline.BlendFunction;
 import com.mojang.renderpearl.api.commands.CommandEncoder;
 import com.mojang.renderpearl.api.device.GpuDevice;
@@ -30,7 +28,6 @@ import com.mojang.blaze3d.pipeline.RenderPipeline;
 #endif
 
 import com.seibel.distanthorizons.api.enums.config.EDhApiDepthDirection;
-import com.seibel.distanthorizons.api.enums.config.EDhApiDepthRange;
 import com.seibel.distanthorizons.api.enums.rendering.EDhApiTerrainRenderPass;
 import com.seibel.distanthorizons.api.interfaces.render.renderDef.objects.IDhApiTerrainBufferContainer;
 import com.seibel.distanthorizons.api.interfaces.render.renderDef.objects.IDhApiVertexBufferWrapper;
@@ -209,23 +206,7 @@ public class BlazeDhTerrainRenderer implements IDhApiTerrainRenderer
 	}
 	
 	#if MC_VER >= MC_26_2_0
-	private static GpuBufferSlice getCommands(EOcclusionPhase occlusionPhase, int firstCommand, int commandCount)
-	{
-		if (occlusionPhase == EOcclusionPhase.VISIBLE_LAST_FRAME)
-		{
-			return BlazeOcclusionCuller.INSTANCE.getVisibleLastFrameCommands(firstCommand, commandCount);
-		}
-		else if (occlusionPhase == EOcclusionPhase.NEWLY_VISIBLE)
-		{
-			return BlazeOcclusionCuller.INSTANCE.getNewlyVisibleCommands(firstCommand, commandCount);
-		}
-		else
-		{
-			return BlazeOcclusionCuller.INSTANCE.getVisibleCommands(firstCommand, commandCount);
-		}
-	}
-	
-	/** one draw per slot */
+	/** up to two draws per slot */
 	private void renderCluster(RenderPassWrapper renderPassWrapper, RenderParam renderEventParam, OcclusionCluster cluster, EOcclusionPhase occlusionPhase)
 	{
 		if (cluster.buffers.isEmpty())
@@ -239,7 +220,7 @@ public class BlazeDhTerrainRenderer implements IDhApiTerrainRenderer
 		// drawn without culling once the slots can't grow
 		if (!cluster.canDrawFromCommands())
 		{
-			if (occlusionPhase == EOcclusionPhase.NEWLY_VISIBLE)
+			if (occlusionPhase == EOcclusionPhase.HIDDEN_AT_LAST_READ)
 			{
 				return;
 			}
@@ -255,32 +236,35 @@ public class BlazeDhTerrainRenderer implements IDhApiTerrainRenderer
 			return;
 		}
 		
+		BlazeOcclusionCuller culler = BlazeOcclusionCuller.INSTANCE;
 		renderPassWrapper.setIndexBuffer(((BlazeVertexBufferWrapper) cluster.largestBuffer).getIndexGpuBuffer());
 		for (OcclusionCluster.Slot slot : cluster.slots)
 		{
 			renderPassWrapper.setTexelBuffer("uQuadRecords", (GpuBuffer) cluster.getVertexBuffer(slot));
-			int firstCommand = slot.index * BlazeOcclusionCuller.GROUPS_PER_SLOT;
-			GpuBufferSlice commands = getCommands(occlusionPhase, firstCommand, BlazeOcclusionCuller.GROUPS_PER_SLOT);
-			renderPassWrapper.drawIndexedIndirect(commands, BlazeOcclusionCuller.GROUPS_PER_SLOT);
-		}
-	}
-
-	/** draws a container made while occlusion culling was off */
-	private void renderSeparateBuffers(RenderPassWrapper renderPassWrapper, RenderParam renderEventParam, EDhApiTerrainRenderPass renderPass, LodBufferContainer bufferContainer)
-	{
-		renderPassWrapper.setUniform("vertUniqueUniformBlock", (BlazeLodUniformBufferWrapper) bufferContainer.getUniformContainer());
-		this.fireBeforeBufferRenderEvent(renderEventParam, bufferContainer);
-
-		IDhApiVertexBufferWrapper[] bufferWrapperList = (renderPass == EDhApiTerrainRenderPass.OPAQUE_WITHOUT_SSAO)
-			? bufferContainer.getVboWithoutSsaoWrappers()
-			: bufferContainer.getVboOpaqueWrappers();
-		for (int i = 0; i < bufferWrapperList.length; i++)
-		{
-			BlazeVertexBufferWrapper bufferWrapper = (BlazeVertexBufferWrapper) bufferWrapperList[i];
-			if (bufferWrapper != null
-				&& bufferWrapper.canDraw())
+			
+			// slots set up since the last read are tested first
+			if (!culler.hasDrawList(slot.index))
 			{
-				renderWholeBuffer(renderPassWrapper, bufferWrapper);
+				if (occlusionPhase != EOcclusionPhase.VISIBLE_AT_LAST_READ)
+				{
+					int firstCommand = slot.index * BlazeOcclusionCuller.GROUPS_PER_SLOT;
+					renderPassWrapper.drawIndexedIndirect(culler.getVisibleCommands(firstCommand, BlazeOcclusionCuller.GROUPS_PER_SLOT), BlazeOcclusionCuller.GROUPS_PER_SLOT);
+				}
+				continue;
+			}
+			
+			int visibleCommandCount = culler.visibleCommandCount[slot.index];
+			if (occlusionPhase != EOcclusionPhase.HIDDEN_AT_LAST_READ
+				&& visibleCommandCount != 0)
+			{
+				renderPassWrapper.drawIndexedIndirect(culler.getDrawListCommands(culler.firstVisibleCommand[slot.index], visibleCommandCount), visibleCommandCount);
+			}
+			
+			int hiddenGroupCount = culler.hiddenGroupCount[slot.index];
+			if (occlusionPhase != EOcclusionPhase.VISIBLE_AT_LAST_READ
+				&& hiddenGroupCount != 0)
+			{
+				renderPassWrapper.drawIndexedIndirect(culler.getHiddenGroupCommands(culler.firstHiddenGroup[slot.index], hiddenGroupCount), hiddenGroupCount);
 			}
 		}
 	}
@@ -330,18 +314,6 @@ public class BlazeDhTerrainRenderer implements IDhApiTerrainRenderer
 				for (int i = 0; i < clusters.size(); i++)
 				{
 					this.renderCluster(renderPassWrapper, renderEventParam, clusters.get(i), occlusionPhase);
-				}
-
-				// containers made while occlusion culling was off aren't culled
-				if (occlusionPhase != EOcclusionPhase.NEWLY_VISIBLE)
-				{
-					ArrayList<LodBufferContainer> separateContainers = (renderPass == EDhApiTerrainRenderPass.OPAQUE_WITHOUT_SSAO)
-						? BlazeOcclusionCuller.INSTANCE.separateWithoutSsaoContainers
-						: BlazeOcclusionCuller.INSTANCE.separateOpaqueContainers;
-					for (int i = 0; i < separateContainers.size(); i++)
-					{
-						this.renderSeparateBuffers(renderPassWrapper, renderEventParam, renderPass, separateContainers.get(i));
-					}
 				}
 				return;
 			}
@@ -525,10 +497,7 @@ public class BlazeDhTerrainRenderer implements IDhApiTerrainRenderer
 			}
 
 			#if MC_VER >= MC_26_2_0
-			boolean occlusionCulling = BlazeOcclusionCuller.INSTANCE.isEnabled()
-				// the test only reads reverse Z, 0 to 1 depth
-				&& (renderEventParam.renderDefinition.getDepthDirection() == EDhApiDepthDirection.REVERSE_Z)
-				&& (renderEventParam.renderDefinition.getDepthRange() == EDhApiDepthRange.ZERO_TO_POS_ONE)
+			boolean occlusionCulling = AbstractOcclusionCuller.isEnabled(renderEventParam.renderDefinition)
 				// transparent LODs aren't culled
 				&& (renderPass != EDhApiTerrainRenderPass.TRANSPARENT);
 			// later passes reuse the opaque pass's test
@@ -544,9 +513,6 @@ public class BlazeDhTerrainRenderer implements IDhApiTerrainRenderer
 				profiler.popPush("occlusion culling");
 				BlazeOcclusionCuller.INSTANCE.prepareFrame(bufferContainers);
 			}
-			#else
-			// no occlusion culler for this MC version
-			AbstractOcclusionCuller.setForcedOff(true);
 			#endif
 			
 			
@@ -560,18 +526,18 @@ public class BlazeDhTerrainRenderer implements IDhApiTerrainRenderer
 				#if MC_VER >= MC_26_2_0
 				if (runOcclusionTest)
 				{
-					this.renderBuffers(renderEventParam, renderPass, bufferContainers, EOcclusionPhase.VISIBLE_LAST_FRAME);
+					this.renderBuffers(renderEventParam, renderPass, bufferContainers, EOcclusionPhase.VISIBLE_AT_LAST_READ);
 					
 					profiler.popPush("occlusion test");
 					BlazeOcclusionCuller.INSTANCE.runTest(this.vertSharedUniformBufferWrapper, this.fragUniformBufferWrapper);
 					
 					profiler.popPush("rendering newly visible");
-					this.renderBuffers(renderEventParam, renderPass, bufferContainers, EOcclusionPhase.NEWLY_VISIBLE);
+					this.renderBuffers(renderEventParam, renderPass, bufferContainers, EOcclusionPhase.HIDDEN_AT_LAST_READ);
 					return;
 				}
 				else if (occlusionCulling)
 				{
-					this.renderBuffers(renderEventParam, renderPass, bufferContainers, EOcclusionPhase.VISIBLE);
+					this.renderBuffers(renderEventParam, renderPass, bufferContainers, EOcclusionPhase.BOTH);
 					return;
 				}
 				#endif
@@ -596,12 +562,12 @@ public class BlazeDhTerrainRenderer implements IDhApiTerrainRenderer
 	{
 		/** draws every buffer normally */
 		NONE,
-		/** draws last frame's visible groups */
-		VISIBLE_LAST_FRAME,
-		/** draws the groups that just became visible */
-		NEWLY_VISIBLE,
-		/** draws this frame's visible groups */
-		VISIBLE;
+		/** draws the groups visible at the last read */
+		VISIBLE_AT_LAST_READ,
+		/** draws the groups hidden at the last read that are visible now */
+		HIDDEN_AT_LAST_READ,
+		/** draws both after the test */
+		BOTH;
 	}
 	
 	//endregion
