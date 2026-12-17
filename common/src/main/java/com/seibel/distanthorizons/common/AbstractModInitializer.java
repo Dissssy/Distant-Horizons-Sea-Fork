@@ -178,7 +178,7 @@ public abstract class AbstractModInitializer
 			#if MC_VER <= MC_1_12_2
 			((ServerCommandManager) server.getCommandManager()).registerCommand(CommandInitializer.initCommands());
 			#elif MC_VER < MC_26_4_0
-			this.commandInitializer.onServerReady();
+			commandInitializer.onServerReady();
 			#endif
 			
 			this.checkForUpdates();
