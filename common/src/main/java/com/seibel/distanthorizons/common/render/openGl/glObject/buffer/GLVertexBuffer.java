@@ -33,6 +33,10 @@ import com.seibel.distanthorizons.core.wrapperInterfaces.minecraft.IMinecraftRen
 
 import com.seibel.distanthorizons.api.enums.config.EDhApiGpuUploadMethod;
 import org.lwjgl.opengl.GL15;
+import org.lwjgl.opengl.GL30;
+import org.lwjgl.opengl.GL31;
+
+import static com.seibel.distanthorizons.lwjgl.LWJGLServiceProvider.LWJGL;
 
 /**
  * This is a container for a OpenGL
@@ -53,6 +57,10 @@ public class GLVertexBuffer extends GLBuffer implements IDhApiVertexBufferWrappe
 	@Override
 	public int getVertexCount() { return this.vertexCount; }
 	
+	/** texture buffer over this buffer's quad records */
+	private int recordTextureId = 0;
+	public int getRecordTextureId() { return this.recordTextureId; }
+
 	
 	private GlQuadIndexBuffer quadIBO = null;
 	private static GlQuadIndexBuffer GLOBAL_QUAD_IBO = null;
@@ -117,6 +125,22 @@ public class GLVertexBuffer extends GLBuffer implements IDhApiVertexBufferWrappe
 		EDhApiGpuUploadMethod uploadMethod = GLProxy.getInstance().getGpuUploadMethod();
 		int maxBufferSize = LodQuadBuilder.getMaxBufferByteSize();
 		this.uploadBuffer(buffer, vertexCount, uploadMethod, maxBufferSize);
+
+		// once per upload, so drawing never re-points a texture
+		if (this.size != 0)
+		{
+			Integer textureId = BUFFER_ID_TO_RECORD_TEXTURE_ID.get(this.id);
+			if (textureId == null)
+			{
+				textureId = LWJGL.glGenTextures();
+				BUFFER_ID_TO_RECORD_TEXTURE_ID.put(this.id, textureId);
+			}
+			this.recordTextureId = textureId;
+
+			LWJGL.glBindTexture(GL31.GL_TEXTURE_BUFFER, textureId);
+			LWJGL.glTexBuffer(GL31.GL_TEXTURE_BUFFER, GL30.GL_RGBA32UI, this.id);
+			LWJGL.glBindTexture(GL31.GL_TEXTURE_BUFFER, 0);
+		}
 	}
 	
 	/**

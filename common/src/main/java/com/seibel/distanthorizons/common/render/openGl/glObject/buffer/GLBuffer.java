@@ -91,6 +91,8 @@ public class GLBuffer implements AutoCloseable
 	private static final ConcurrentHashMap<PhantomReference<? extends GLBuffer>, Integer> PHANTOM_TO_BUFFER_ID = new ConcurrentHashMap<>();
 	private static final ConcurrentHashMap<Integer, PhantomReference<? extends GLBuffer>> BUFFER_ID_TO_PHANTOM = new ConcurrentHashMap<>();
 	private static final ConcurrentHashMap<Integer, String> BUFFER_ID_TO_ALLOCATION_STRING = new ConcurrentHashMap<>();
+	/** LOD buffers' quad record textures, deleted with their buffer, see GLVertexBuffer */
+	protected static final ConcurrentHashMap<Integer, Integer> BUFFER_ID_TO_RECORD_TEXTURE_ID = new ConcurrentHashMap<>();
 	private static final ReferenceQueue<GLBuffer> PHANTOM_REFERENCE_QUEUE = new ReferenceQueue<>();
 	private static final ThreadPoolExecutor CLEANUP_THREAD = ThreadUtil.makeSingleDaemonThreadPool("GLBuffer Cleanup");
 	
@@ -237,6 +239,13 @@ public class GLBuffer implements AutoCloseable
 		
 		bufferCount.decrementAndGet();
 		GLMC.glDeleteBuffers(id);
+
+		// the texture would keep the buffer's memory alive
+		Integer recordTextureId = BUFFER_ID_TO_RECORD_TEXTURE_ID.remove(id);
+		if (recordTextureId != null)
+		{
+			LWJGL.glDeleteTextures(recordTextureId);
+		}
 		
 		if (Config.Client.Advanced.Debugging.logBufferGarbageCollection.get())
 		{
