@@ -128,6 +128,19 @@ public class BlazeTextureWrapper implements IDhBlazeTexture, IDhApiBlazeTextureW
 			1,
 			true);
 	}
+	public static BlazeTextureWrapper createQuadRecords(String name)
+	{
+		BlazeTextureWrapper wrapper = new BlazeTextureWrapper(name, 
+			#if MC_VER <= MC_26_1_2 TextureFormat.RGBA8,  
+			#else GpuFormat.RGBA16_UNORM,
+			#endif
+			FilterMode.NEAREST,
+			1, 1,
+			false);
+		// one sampler for every record texture
+		wrapper.textureSampler = RenderSystem.getSamplerCache().getClampToEdge(FilterMode.NEAREST);
+		return wrapper;
+	}
 	
 	private BlazeTextureWrapper(
 		String name, 
@@ -328,6 +341,25 @@ public class BlazeTextureWrapper implements IDhBlazeTexture, IDhApiBlazeTextureW
 		if (this.texture != null)
 		{
 			COMMAND_ENCODER.clearDepthTexture(this.texture, depth);
+		}
+	}
+	
+	//endregion
+	
+	
+	
+	//=========//
+	// closing //
+	//=========//
+	//region
+	
+	/** the sampler stays open since it can be shared */
+	public void close()
+	{
+		if (this.texture != null)
+		{
+			this.texture.close();
+			this.textureView.close();
 		}
 	}
 	
