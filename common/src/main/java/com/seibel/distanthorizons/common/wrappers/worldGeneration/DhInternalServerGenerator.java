@@ -443,78 +443,89 @@ public class DhInternalServerGenerator
 		finally
 		{
 			#if MC_VER <= MC_1_12_2
-			// if a request failed we got here early while other requests may still be queued,
-			// releases run before requests on the server thread, so those would acquire their chunks
-			// after the release below and never give them back
-			for (int i = 0; i < getChunkFutureList.size(); i++)
+			// pre-existing reads never force chunks or acquire refs, so there's nothing to give back
+			if (!preExistingOnly)
 			{
-				try
+				// if a request failed we got here early while other requests may still be queued,
+				// releases run before requests on the server thread, so those would acquire their chunks
+				// after the release below and never give them back
+				for (int i = 0; i < getChunkFutureList.size(); i++)
 				{
-					getChunkFutureList.get(i).join();
-				}
-				catch (Exception ignore) { }
-			}
-			#endif
-			
-			ArrayList<CompletableFuture<Void>> releaseFutures = new ArrayList<>();
-
-			// release all chunks from the server to prevent out of memory issues.
-			// on versions <= 1.12.2 each release also covers that chunk's neighbors,
-			// which were acquired in requestChunkFromServerAsync.
-			Iterator<ChunkPos> chunkPosIterator = ChunkPosGenStream.getIterator(genEvent.minChunkPos.getX(), genEvent.minChunkPos.getZ(), genEvent.widthInChunks, 0);
-			while (chunkPosIterator.hasNext())
-			{
-				ChunkPos chunkPos = chunkPosIterator.next();
-				releaseFutures.add(this.releaseChunkFromServerAsync(this.params.mcServerLevel, chunkPos));
-			}
-
-			// wait for all release futures to finish to prevent an issue where DH queues
-			// tickets faster than MC can clear them out
-			for (int i = 0; i < releaseFutures.size(); i++)
-			{
-				CompletableFuture<Void> releaseFuture = releaseFutures.get(i);
-				this.joinServerCleanupFuture(releaseFuture);
-			}
-			
-			// tick after all unloads are queued so MC actually frees the chunks
-			#if MC_VER <= MC_1_12_2
-			CompletableFuture<Void> tickFuture = ServerThreadTaskHandler.INSTANCE.queueEssentialTask(() ->
-			{
-				try
-				{
-					if (!this.isLevelLoaded())
+					try
 					{
-						return null;
+						getChunkFutureList.get(i).join();
 					}
-					
-					ChunkProviderServer provider = (ChunkProviderServer) this.params.mcServerLevel.getChunkProvider();
-					// Each pump frees a limited number of chunks so several are generally needed,
-					// but we want to avoid an endless loop.
-					int remainingDrainAttemptCount = MAX_UNLOAD_DRAIN_ATTEMPT_COUNT;
-					#if MC_VER <= MC_1_7_10
-					while (!provider.chunksToUnload.isEmpty()
-						&& !provider.loadedChunks.isEmpty()
-						&& remainingDrainAttemptCount-- > 0)
-					{
-						provider.unloadQueuedChunks();
-					}
-					#else
-					while (!provider.droppedChunks.isEmpty() && remainingDrainAttemptCount-- > 0)
-					{
-						provider.tick();
-					}
-					#endif
+					catch (Exception ignore) { }
 				}
-				catch (Exception e)
-				{
-					LOGGER.warn("Failed to drain internal server chunk unloads. Error: ["+e.getMessage()+"]", e);
-				}
-
-				return null;
-			});
-			this.joinServerCleanupFuture(tickFuture);
+				
+				this.releaseGeneratedChunks(genEvent);
+			}
+			#else
+			this.releaseGeneratedChunks(genEvent);
 			#endif
 		}
+	}
+	
+	private void releaseGeneratedChunks(ChunkGenEvent genEvent)
+	{
+		ArrayList<CompletableFuture<Void>> releaseFutures = new ArrayList<>();
+		
+		// release all chunks from the server to prevent out of memory issues.
+		// on versions <= 1.12.2 each release also covers that chunk's neighbors,
+		// which were acquired in requestChunkFromServerAsync.
+		Iterator<ChunkPos> chunkPosIterator = ChunkPosGenStream.getIterator(genEvent.minChunkPos.getX(), genEvent.minChunkPos.getZ(), genEvent.widthInChunks, 0);
+		while (chunkPosIterator.hasNext())
+		{
+			ChunkPos chunkPos = chunkPosIterator.next();
+			releaseFutures.add(this.releaseChunkFromServerAsync(this.params.mcServerLevel, chunkPos));
+		}
+		
+		// wait for all release futures to finish to prevent an issue where DH queues
+		// tickets faster than MC can clear them out
+		for (int i = 0; i < releaseFutures.size(); i++)
+		{
+			CompletableFuture<Void> releaseFuture = releaseFutures.get(i);
+			this.joinServerCleanupFuture(releaseFuture);
+		}
+		
+		// tick after all unloads are queued so MC actually frees the chunks
+		#if MC_VER <= MC_1_12_2
+		CompletableFuture<Void> tickFuture = ServerThreadTaskHandler.INSTANCE.queueEssentialTask(() ->
+		{
+			try
+			{
+				if (!this.isLevelLoaded())
+				{
+					return null;
+				}
+				
+				ChunkProviderServer provider = (ChunkProviderServer) this.params.mcServerLevel.getChunkProvider();
+				// Each pump frees a limited number of chunks so several are generally needed,
+				// but we want to avoid an endless loop.
+				int remainingDrainAttemptCount = MAX_UNLOAD_DRAIN_ATTEMPT_COUNT;
+				#if MC_VER <= MC_1_7_10
+				while (!provider.chunksToUnload.isEmpty()
+					&& !provider.loadedChunks.isEmpty()
+					&& remainingDrainAttemptCount-- > 0)
+				{
+					provider.unloadQueuedChunks();
+				}
+				#else
+				while (!provider.droppedChunks.isEmpty() && remainingDrainAttemptCount-- > 0)
+				{
+					provider.tick();
+				}
+				#endif
+			}
+			catch (Exception e)
+			{
+				LOGGER.warn("Failed to drain internal server chunk unloads. Error: ["+e.getMessage()+"]", e);
+			}
+			
+			return null;
+		});
+		this.joinServerCleanupFuture(tickFuture);
+		#endif	
 	}
 	private void joinServerCleanupFuture(CompletableFuture<Void> future)
 	{
