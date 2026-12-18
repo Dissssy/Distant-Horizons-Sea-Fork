@@ -37,6 +37,11 @@ import net.minecraft.world.chunk.Chunk;
 import net.minecraft.world.gen.ChunkProviderServer;
 import net.minecraftforge.common.DimensionManager;
 import net.minecraftforge.common.ForgeChunkManager;
+import net.minecraft.nbt.NBTTagCompound;
+import net.minecraft.nbt.NBTTagList;
+import net.minecraft.tileentity.TileEntity;
+import net.minecraft.world.chunk.storage.AnvilChunkLoader;
+import net.minecraft.world.chunk.storage.IChunkLoader;
 #elif MC_VER <= MC_1_12_2
 import net.minecraft.util.math.ChunkPos;
 import net.minecraft.world.WorldServer;
@@ -47,6 +52,10 @@ import net.minecraftforge.common.ForgeChunkManager;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.world.chunk.storage.AnvilChunkLoader;
 import net.minecraft.world.storage.ThreadedFileIOBase;
+import net.minecraft.nbt.NBTTagCompound;
+import net.minecraft.nbt.NBTTagList;
+import net.minecraft.tileentity.TileEntity;
+import net.minecraft.world.chunk.storage.IChunkLoader;
 #else
 import net.minecraft.server.level.ChunkHolder;
 import net.minecraft.server.level.ServerLevel;
@@ -61,6 +70,7 @@ import net.minecraft.world.level.chunk.ChunkStatus;
 import net.minecraft.world.level.chunk.status.ChunkStatus;
 #endif
 
+import java.io.IOException;
 import java.util.*;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
@@ -298,13 +308,13 @@ public class DhInternalServerGenerator
 				Chunk chunk = (Chunk) provider.loadedChunkHashMap.getValueByKey(ChunkCoordIntPair.chunkXZ2Int(chunkPos.x, chunkPos.z));
 				if(chunk == null)
 				{
-					provider.currentChunkLoader.loadChunk(level, chunkPos.x, chunkPos.z);
+					chunk = this.readChunkFromDisk(provider.currentChunkLoader, level, chunkPos.x, chunkPos.z);
 				}
 				#else
 				Chunk chunk = provider.getLoadedChunk(chunkPos.x, chunkPos.z);
 				if (chunk == null)
 				{
-					chunk = provider.chunkLoader.loadChunk(level, chunkPos.x, chunkPos.z);
+					chunk = this.readChunkFromDisk(provider.chunkLoader, level, chunkPos.x, chunkPos.z);
 				}
 				#endif
 				
@@ -330,6 +340,38 @@ public class DhInternalServerGenerator
 		});
 	}
 	#endif
+	
+	@Nullable
+	private Chunk readChunkFromDisk(IChunkLoader loader, WorldServer level, int x, int z) throws IOException
+	{
+		if (!(loader instanceof AnvilChunkLoader))
+		{
+			// unknown loader: keep the old behavior
+			return loader.loadChunk(level, x, z);
+		}
+		
+		Object[] data = ((AnvilChunkLoader) loader).loadChunk__Async(level, x, z);
+		if (data == null)
+		{
+			return null;
+		}
+		
+		Chunk chunk = (Chunk) data[0];
+		NBTTagList tileList = ((NBTTagCompound) data[1]).getCompoundTag("Level").getTagList("TileEntities", 10);
+		for (int i = 0; i < tileList.tagCount(); i++)
+		{
+			#if MC_VER <= MC_1_7_10
+			TileEntity tile = TileEntity.createAndLoadEntity(tileList.getCompoundTagAt(i));
+			#else
+			TileEntity tile = TileEntity.create(level, tileList.getCompoundTagAt(i));
+			#endif
+			if (tile != null)
+			{
+				chunk.addTileEntity(tile);
+			}
+		}
+		return chunk;
+	}
 	
 	public void generateChunksViaInternalServer(ChunkGenEvent genEvent)
 	{
