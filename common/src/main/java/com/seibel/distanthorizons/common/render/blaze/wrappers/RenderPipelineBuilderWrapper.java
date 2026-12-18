@@ -47,6 +47,8 @@ import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import java.io.IOException;
 import java.io.InputStream;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.Map;
 import java.util.Optional;
 
 public class RenderPipelineBuilderWrapper
@@ -97,6 +99,15 @@ public class RenderPipelineBuilderWrapper
 		return this;
 	}
 	
+	#if MC_VER >= MC_26_2_0
+	private GpuFormat colorTargetFormat = GpuFormat.RGBA8_UNORM;
+	public RenderPipelineBuilderWrapper withColorTargetFormat(GpuFormat format)
+	{
+		this.colorTargetFormat = format;
+		return this;
+	}
+	#endif
+	
 	private BlendFunction blendFunction = null;
 	public RenderPipelineBuilderWrapper withBlend(BlendFunction blendFunction)
 	{
@@ -115,6 +126,15 @@ public class RenderPipelineBuilderWrapper
 		this.depthTest = depthTest;
 		return this;
 	}
+	
+	#if MC_VER >= MC_26_2_0
+	private boolean hasDepthTarget = true;
+	public RenderPipelineBuilderWrapper withoutDepthTarget()
+	{
+		this.hasDepthTarget = false;
+		return this;
+	}
+	#endif
 	
 	public RenderPipelineBuilderWrapper withFaceCulling(boolean culling)
 	{
@@ -178,13 +198,12 @@ public class RenderPipelineBuilderWrapper
 		return this;
 	}
 	
-	private final ArrayList<String> texelBufferNames = new ArrayList<>();
 	public RenderPipelineBuilderWrapper withTexelBuffer(String name)
 	{
 		#if MC_VER <= MC_26_1_2
 		this.blazePipelineBuilder.withUniform(name, UniformType.TEXEL_BUFFER, TextureFormat.RGBA8);
 		#else
-		this.texelBufferNames.add(name);
+		this.withTexelBuffer(name, GpuFormat.RGBA32_UINT);
 		#endif
 
 		return this;
@@ -195,6 +214,15 @@ public class RenderPipelineBuilderWrapper
 		this.blazePipelineBuilder.withShaderDefine(name);
 		return this;
 	}
+
+	#if MC_VER >= MC_26_2_0
+	private final LinkedHashMap<String, GpuFormat> texelBufferFormatByName = new LinkedHashMap<>();
+	public RenderPipelineBuilderWrapper withTexelBuffer(String name, GpuFormat format)
+	{
+		this.texelBufferFormatByName.put(name, format);
+		return this;
+	}
+	#endif
 
 	private VertexFormat vertexFormat = null;
 	public RenderPipelineBuilderWrapper withVertexFormat(VertexFormat vertexFormat)
@@ -209,6 +237,14 @@ public class RenderPipelineBuilderWrapper
 		this.vertexMode = vertexMode;
 		return this;
 	}
+	
+	#if MC_VER >= MC_26_2_0
+	public RenderPipelineBuilderWrapper withShaderDefine(String name, int value)
+	{
+		this.blazePipelineBuilder.withShaderDefine(name, value);
+		return this;
+	}
+	#endif
 	
 	public RenderPipelineBuilderWrapper withVertexShader(String scriptResourcePath) { return this.withShader(EDhShaderType.VERTEX, scriptResourcePath); }
 	public RenderPipelineBuilderWrapper withFragmentShader(String scriptResourcePath) { return this.withShader(EDhShaderType.FRAGMENT, scriptResourcePath); }
@@ -310,7 +346,14 @@ public class RenderPipelineBuilderWrapper
 				default:
 					throw new UnsupportedOperationException("No depth test defined for type ["+this.depthTest+"].");
 			}
+			#if MC_VER <= MC_26_1_2
 			this.blazePipelineBuilder.withDepthStencilState(new DepthStencilState(compareOp, this.writeDepth));
+			#else
+			Optional<DepthStencilState> depthStencilState = this.hasDepthTarget
+				? Optional.of(new DepthStencilState(compareOp, this.writeDepth))
+				: Optional.empty();
+			this.blazePipelineBuilder.withDepthStencilState(depthStencilState);
+			#endif
 			
 			#if MC_VER <= MC_26_1_2
 			this.blazePipelineBuilder.withColorTargetState(
@@ -323,7 +366,7 @@ public class RenderPipelineBuilderWrapper
 			this.blazePipelineBuilder.withColorTargetState(
 				new ColorTargetState(
 					Optional.ofNullable(this.blendFunction),
-					GpuFormat.RGBA8_UNORM,
+					this.colorTargetFormat,
 					this.writeColor ? ColorTargetState.WRITE_ALL : ColorTargetState.WRITE_NONE
 				)
 			);
@@ -377,6 +420,9 @@ public class RenderPipelineBuilderWrapper
 				case LINES:
 					primitiveTopology = PrimitiveTopology.DEBUG_LINES;
 					break;
+				case POINTS:
+					primitiveTopology = PrimitiveTopology.POINTS;
+					break;
 				
 				default:
 					throw new UnsupportedOperationException("No PrimitiveTopology defined for type ["+this.vertexMode+"].");
@@ -415,11 +461,11 @@ public class RenderPipelineBuilderWrapper
 				bindGroupBuilder.withUniform(name, UniformType.UNIFORM_BUFFER);
 			}
 
-			for (String name : this.texelBufferNames)
+			for (Map.Entry<String, GpuFormat> texelBuffer : this.texelBufferFormatByName.entrySet())
 			{
-				bindGroupBuilder.withUniform(name, UniformType.TEXEL_BUFFER, GpuFormat.RGBA32_UINT);
+				bindGroupBuilder.withUniform(texelBuffer.getKey(), UniformType.TEXEL_BUFFER, texelBuffer.getValue());
 			}
-			
+
 			BindGroupLayout bindGroup = bindGroupBuilder.build();
 			this.blazePipelineBuilder.withBindGroupLayout(bindGroup);
 			#endif
@@ -480,7 +526,8 @@ public class RenderPipelineBuilderWrapper
 	{
 		TRIANGLES,
 		TRIANGLE_FAN,
-		LINES;
+		LINES,
+		POINTS;
 	}
 	
 	public enum EDhDepthTest

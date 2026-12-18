@@ -20,7 +20,6 @@ import com.mojang.renderpearl.api.device.GpuDevice;
 import com.mojang.blaze3d.systems.RenderSystem;
 #endif
 
-import com.seibel.distanthorizons.api.interfaces.render.renderDef.objects.IDhApiVertexBufferWrapper;
 import com.seibel.distanthorizons.core.dataObjects.render.bufferBuilding.IndexBufferBuilder;
 import com.seibel.distanthorizons.core.dataObjects.render.bufferBuilding.LodBufferContainer;
 import com.seibel.distanthorizons.core.dataObjects.render.bufferBuilding.LodQuadBuilder;
@@ -28,13 +27,14 @@ import com.seibel.distanthorizons.core.dependencyInjection.SingletonInjector;
 import com.seibel.distanthorizons.core.logging.DhLogger;
 import com.seibel.distanthorizons.core.logging.DhLoggerBuilder;
 import com.seibel.distanthorizons.core.render.RenderThreadTaskHandler;
+import com.seibel.distanthorizons.core.render.renderer.AbstractSectionVertexBuffer;
 import com.seibel.distanthorizons.core.util.objects.pooling.PhantomArrayList.PhantomArrayListCheckout;
 import com.seibel.distanthorizons.core.wrapperInterfaces.minecraft.IMinecraftRenderWrapper;
 
 import java.nio.ByteBuffer;
 import java.util.concurrent.atomic.AtomicInteger;
 
-public class BlazeVertexBufferWrapper implements IDhApiVertexBufferWrapper
+public class BlazeVertexBufferWrapper extends AbstractSectionVertexBuffer<GpuBuffer>
 {
 	private static final DhLogger LOGGER = new DhLoggerBuilder().build();
 	
@@ -46,17 +46,7 @@ public class BlazeVertexBufferWrapper implements IDhApiVertexBufferWrapper
 	private static final AtomicInteger BUFFER_COUNT_REF = new AtomicInteger(0);
 	
 	
-	public final String name;
-	public String getName() { return this.name; }
-	
-	public GpuBuffer vertexGpuBuffer = null;
-	
-	public int vertexCount = -1;
-	@Override 
-	public int getVertexCount() { return this.vertexCount; }
-	
 	public int indexCount = -1;
-	public boolean uploaded = false;
 	
 	
 	private GpuBuffer indexGpuBuffer = null;
@@ -104,7 +94,7 @@ public class BlazeVertexBufferWrapper implements IDhApiVertexBufferWrapper
 		}
 	}
 	
-	public BlazeVertexBufferWrapper(String name) { this.name = name; }
+	public BlazeVertexBufferWrapper() { super(BlazeClusterVertexAllocator.INSTANCE); }
 	
 	//endregion
 	
@@ -118,40 +108,9 @@ public class BlazeVertexBufferWrapper implements IDhApiVertexBufferWrapper
 	@Override
 	public void uploadVertexBuffer(ByteBuffer vertexBuffer, int vertexCount)
 	{
-		int oldVertexCount = this.vertexCount;
-		
-		this.vertexCount = vertexCount;
+		super.uploadVertexBuffer(vertexBuffer, vertexCount);
 		// 4 vertices per face, but 6 indices (IE 2 triangles) per face, aka need to multiply by 1.5
 		this.indexCount = (int)(vertexCount * 1.5);
-		this.uploaded = true;
-		
-		
-		
-		if (this.vertexGpuBuffer == null
-			// recreating if the size changes is always necessary (even if we only need a smaller amount)
-			// due to a bug on Mac where it will attempt to render anything allocated in the buffer
-			|| oldVertexCount != vertexCount)
-		{
-			if (this.vertexGpuBuffer == null)
-			{
-				BUFFER_COUNT_REF.incrementAndGet();
-				//LOGGER.info("Create, count: ["+BUFFER_COUNT_REF.get()+"]");
-			}
-			
-			if (this.vertexGpuBuffer != null)
-			{
-				this.vertexGpuBuffer.close();
-			}
-			
-			int usage = GpuBuffer.USAGE_COPY_DST
-				// quad records are read as a texel buffer
-				| GpuBuffer.USAGE_UNIFORM_TEXEL_BUFFER;
-			int byteSize = (vertexBuffer.limit() - vertexBuffer.position());
-			this.vertexGpuBuffer = GPU_DEVICE.createBuffer(this::getName, usage, byteSize);
-			
-			GpuBufferSlice bufferSlice = new GpuBufferSlice(this.vertexGpuBuffer, /*offset*/0, byteSize);
-			COMMAND_ENCODER.writeToBuffer(bufferSlice, vertexBuffer);
-		}
 	}
 	
 	@Override 
@@ -206,11 +165,7 @@ public class BlazeVertexBufferWrapper implements IDhApiVertexBufferWrapper
 	@Override
 	public void close()
 	{
-		if (this.vertexGpuBuffer != null)
-		{
-			BUFFER_COUNT_REF.decrementAndGet();
-			this.vertexGpuBuffer.close();
-		}
+		super.close();
 		
 		if (this.indexGpuBuffer != null)
 		{

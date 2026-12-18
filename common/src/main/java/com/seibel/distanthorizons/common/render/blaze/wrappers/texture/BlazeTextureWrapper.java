@@ -128,6 +128,24 @@ public class BlazeTextureWrapper implements IDhBlazeTexture, IDhApiBlazeTextureW
 			1,
 			true);
 	}
+	#if MC_VER >= MC_26_2_0
+	public static BlazeTextureWrapper createFloat(String name)
+	{
+		return new BlazeTextureWrapper(name,
+			GpuFormat.R32_FLOAT,
+			FilterMode.NEAREST,
+			1, 1,
+			false);
+	}
+	public static BlazeTextureWrapper createUnsignedInt(String name)
+	{
+		return new BlazeTextureWrapper(name,
+			GpuFormat.R32_UINT,
+			FilterMode.NEAREST,
+			1, 1,
+			false);
+	}
+	#endif
 	
 	private BlazeTextureWrapper(
 		String name, 
@@ -218,6 +236,19 @@ public class BlazeTextureWrapper implements IDhBlazeTexture, IDhApiBlazeTextureW
 	//=======//
 	//region
 	
+	/** made again by the next resize */
+	public void close()
+	{
+		if (this.texture != null)
+		{
+			this.texture.close();
+			this.textureView.close();
+			this.texture = null;
+			this.width = -1;
+			this.height = -1;
+		}
+	}
+
 	/**
 	 * does nothing if the texture is already created and the correct size 
 	 * @return true if the texture was (re)created

@@ -23,7 +23,9 @@ import com.seibel.distanthorizons.api.DhApi;
 import com.seibel.distanthorizons.api.enums.config.EDhApiRenderingEngine;
 import com.seibel.distanthorizons.api.interfaces.render.IDhApiCustomRenderObjectFactory;
 import com.seibel.distanthorizons.common.render.blaze.BlazeDhRenderApiDefinition;
+import com.seibel.distanthorizons.common.render.blaze.BlazeOcclusionCuller;
 import com.seibel.distanthorizons.common.render.openGl.GlDhRenderApiDefinition;
+import com.seibel.distanthorizons.common.render.openGl.GlOcclusionCuller;
 import com.seibel.distanthorizons.core.config.Config;
 import com.seibel.distanthorizons.api.enums.config.EDhApiRenderingApi;
 import com.seibel.distanthorizons.core.render.DhApiRenderProxy;
@@ -44,6 +46,7 @@ import com.seibel.distanthorizons.core.wrapperInterfaces.config.ILangWrapper;
 import com.seibel.distanthorizons.common.wrappers.minecraft.MinecraftClientWrapper;
 import com.seibel.distanthorizons.common.wrappers.minecraft.MinecraftRenderWrapper;
 import com.seibel.distanthorizons.core.dependencyInjection.SingletonInjector;
+import com.seibel.distanthorizons.core.jar.EPlatform;
 import com.seibel.distanthorizons.core.wrapperInterfaces.IVersionConstants;
 import com.seibel.distanthorizons.core.wrapperInterfaces.IWrapperFactory;
 import com.seibel.distanthorizons.core.wrapperInterfaces.minecraft.IMinecraftClientWrapper;
@@ -225,6 +228,26 @@ public class DependencySetup implements IDependencySetup
 				if (renderingApiEnum != EDhApiRenderingEngine.API)
 				{
 					this.coreRenderingEngine = renderingApiEnum;
+					
+					// occlusion culling is forced off where DH's renderer can't run it
+					boolean canCull = false;
+					if (renderingApiEnum == EDhApiRenderingEngine.OPEN_GL)
+					{
+						canCull = GlOcclusionCuller.INSTANCE.isSupported();
+					}
+					#if MC_VER >= MC_26_2_0
+					else
+					{
+						canCull = BlazeOcclusionCuller.INSTANCE.isSupported();
+					}
+					#endif
+					// macOS only culls with Vulkan
+					if (EPlatform.get() == EPlatform.MACOS
+						&& mcRenderApi != EDhApiRenderingApi.VULKAN)
+					{
+						canCull = false;
+					}
+					Config.Client.Advanced.Graphics.Experimental.occlusionCulling.setMcVersionOverrideValue(canCull ? null : false);
 					
 					// if the render def was an API defined one
 					// clear the API lock so the internal DH render def could be changed
