@@ -1,6 +1,7 @@
 package com.seibel.distanthorizons.common.wrappers.worldGeneration;
 
 import com.seibel.distanthorizons.api.DhApi;
+import com.seibel.distanthorizons.api.enums.worldGeneration.EDhApiDistantGeneratorMode;
 import com.seibel.distanthorizons.common.util.threading.ServerThreadTaskHandler;
 import com.seibel.distanthorizons.common.wrappers.McObjectConverter;
 import com.seibel.distanthorizons.common.wrappers.chunk.ChunkWrapper;
@@ -36,6 +37,8 @@ import net.minecraft.world.chunk.Chunk;
 import net.minecraft.world.gen.ChunkProviderServer;
 import net.minecraftforge.common.DimensionManager;
 import net.minecraftforge.common.ForgeChunkManager;
+import net.minecraft.world.chunk.storage.AnvilChunkLoader;
+import net.minecraft.world.chunk.storage.IChunkLoader;
 #elif MC_VER <= MC_1_12_2
 import net.minecraft.util.math.ChunkPos;
 import net.minecraft.world.WorldServer;
@@ -43,9 +46,8 @@ import net.minecraft.world.chunk.Chunk;
 import net.minecraft.world.gen.ChunkProviderServer;
 import net.minecraftforge.common.DimensionManager;
 import net.minecraftforge.common.ForgeChunkManager;
-import net.minecraft.server.MinecraftServer;
 import net.minecraft.world.chunk.storage.AnvilChunkLoader;
-import net.minecraft.world.storage.ThreadedFileIOBase;
+import net.minecraft.world.chunk.storage.IChunkLoader;
 #else
 import net.minecraft.server.level.ChunkHolder;
 import net.minecraft.server.level.ServerLevel;
@@ -60,6 +62,7 @@ import net.minecraft.world.level.chunk.ChunkStatus;
 import net.minecraft.world.level.chunk.status.ChunkStatus;
 #endif
 
+import java.io.IOException;
 import java.util.*;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
@@ -277,11 +280,89 @@ public class DhInternalServerGenerator
 		#endif
 	}
 	
+	#if MC_VER <= MC_1_12_2
+	private CompletableFuture<ChunkWrapper> requestPreExistingChunkAsync(ChunkPos chunkPos)
+	{
+		return ServerThreadTaskHandler.INSTANCE.queueTask(() ->
+		{
+			if (this.closed || !this.isLevelLoaded())
+			{
+				return null;
+			}
+			
+			WorldServer level = this.params.mcServerLevel;
+			ChunkProviderServer provider = (ChunkProviderServer) level.getChunkProvider();
+			
+			try
+			{
+				// an already loaded chunk is newer than the one on disk
+				#if MC_VER <= MC_1_7_10
+				Chunk chunk = (Chunk) provider.loadedChunkHashMap.getValueByKey(ChunkCoordIntPair.chunkXZ2Int(chunkPos.x, chunkPos.z));
+				if(chunk == null)
+				{
+					chunk = this.readChunkFromDisk(provider.currentChunkLoader, level, chunkPos.x, chunkPos.z);
+				}
+				#else
+				Chunk chunk = provider.getLoadedChunk(chunkPos.x, chunkPos.z);
+				if (chunk == null)
+				{
+					chunk = this.readChunkFromDisk(provider.chunkLoader, level, chunkPos.x, chunkPos.z);
+				}
+				#endif
+				
+				// skip unpopulated chunks
+				#if MC_VER <= MC_1_7_10
+				if (chunk == null
+					|| !chunk.isTerrainPopulated)
+				#else
+				if (chunk == null
+					|| !chunk.isTerrainPopulated())
+				#endif
+				{
+					return null;
+				}
+				
+				return new ChunkWrapper(chunk, this.dhServerLevel.getLevelWrapper());
+			} 
+			catch (Exception e)
+			{
+				CHUNK_LOAD_LOGGER.warn("Couldn't read chunk [" + chunkPos + "], error: [" + e.getMessage() + "].", e);
+				return null;
+			}
+		});
+	}
+	#endif
+	
+	#if MC_VER <= MC_1_12_2
+	@Nullable
+	private Chunk readChunkFromDisk(IChunkLoader loader, WorldServer level, int x, int z) throws IOException
+	{
+		if (!(loader instanceof AnvilChunkLoader))
+		{
+			// unknown loader: do not load the chunk
+			return null;
+		}
+		
+		Object[] data = ((AnvilChunkLoader) loader).loadChunk__Async(level, x, z);
+		if (data == null)
+		{
+			return null;
+		}
+		
+		return (Chunk) data[0];
+	}
+	#endif
+	
 	public void generateChunksViaInternalServer(ChunkGenEvent genEvent)
 	{
 		this.runValidation();
 		
 		ArrayList<CompletableFuture<ChunkWrapper>> getChunkFutureList = new ArrayList<>();
+		
+		#if MC_VER <= MC_1_12_2
+		boolean preExistingOnly = (genEvent.generatorMode == EDhApiDistantGeneratorMode.PRE_EXISTING_ONLY);
+		#endif
+		
 		try
 		{
 			//=====================//
@@ -294,10 +375,17 @@ public class DhInternalServerGenerator
 				{
 					ChunkPos chunkPos = chunkPosIterator.next();
 					
+					CompletableFuture<ChunkWrapper> chunkFuture;
+					#if MC_VER <= MC_1_12_2
+					chunkFuture = preExistingOnly ? this.requestPreExistingChunkAsync(chunkPos) : this.requestChunkFromServerAsync(chunkPos);
+					#else
+					chunkFuture = this.requestChunkFromServerAsync(chunkPos);
+					#endif
+					
 					CompletableFuture<ChunkWrapper> requestChunkFuture;
 					
 					requestChunkFuture =
-						this.requestChunkFromServerAsync(chunkPos)
+						chunkFuture
 							// log errors if necessary
 							.whenCompleteAsync(
 								(chunk, throwable) ->
@@ -377,78 +465,89 @@ public class DhInternalServerGenerator
 		finally
 		{
 			#if MC_VER <= MC_1_12_2
-			// if a request failed we got here early while other requests may still be queued,
-			// releases run before requests on the server thread, so those would acquire their chunks
-			// after the release below and never give them back
-			for (int i = 0; i < getChunkFutureList.size(); i++)
+			// pre-existing reads never force chunks or acquire refs, so there's nothing to give back
+			if (!preExistingOnly)
 			{
-				try
+				// if a request failed we got here early while other requests may still be queued,
+				// releases run before requests on the server thread, so those would acquire their chunks
+				// after the release below and never give them back
+				for (int i = 0; i < getChunkFutureList.size(); i++)
 				{
-					getChunkFutureList.get(i).join();
-				}
-				catch (Exception ignore) { }
-			}
-			#endif
-			
-			ArrayList<CompletableFuture<Void>> releaseFutures = new ArrayList<>();
-
-			// release all chunks from the server to prevent out of memory issues.
-			// on versions <= 1.12.2 each release also covers that chunk's neighbors,
-			// which were acquired in requestChunkFromServerAsync.
-			Iterator<ChunkPos> chunkPosIterator = ChunkPosGenStream.getIterator(genEvent.minChunkPos.getX(), genEvent.minChunkPos.getZ(), genEvent.widthInChunks, 0);
-			while (chunkPosIterator.hasNext())
-			{
-				ChunkPos chunkPos = chunkPosIterator.next();
-				releaseFutures.add(this.releaseChunkFromServerAsync(this.params.mcServerLevel, chunkPos));
-			}
-
-			// wait for all release futures to finish to prevent an issue where DH queues
-			// tickets faster than MC can clear them out
-			for (int i = 0; i < releaseFutures.size(); i++)
-			{
-				CompletableFuture<Void> releaseFuture = releaseFutures.get(i);
-				this.joinServerCleanupFuture(releaseFuture);
-			}
-			
-			// tick after all unloads are queued so MC actually frees the chunks
-			#if MC_VER <= MC_1_12_2
-			CompletableFuture<Void> tickFuture = ServerThreadTaskHandler.INSTANCE.queueEssentialTask(() ->
-			{
-				try
-				{
-					if (!this.isLevelLoaded())
+					try
 					{
-						return null;
+						getChunkFutureList.get(i).join();
 					}
-					
-					ChunkProviderServer provider = (ChunkProviderServer) this.params.mcServerLevel.getChunkProvider();
-					// Each pump frees a limited number of chunks so several are generally needed,
-					// but we want to avoid an endless loop.
-					int remainingDrainAttemptCount = MAX_UNLOAD_DRAIN_ATTEMPT_COUNT;
-					#if MC_VER <= MC_1_7_10
-					while (!provider.chunksToUnload.isEmpty()
-						&& !provider.loadedChunks.isEmpty()
-						&& remainingDrainAttemptCount-- > 0)
-					{
-						provider.unloadQueuedChunks();
-					}
-					#else
-					while (!provider.droppedChunks.isEmpty() && remainingDrainAttemptCount-- > 0)
-					{
-						provider.tick();
-					}
-					#endif
+					catch (Exception ignore) { }
 				}
-				catch (Exception e)
-				{
-					LOGGER.warn("Failed to drain internal server chunk unloads. Error: ["+e.getMessage()+"]", e);
-				}
-
-				return null;
-			});
-			this.joinServerCleanupFuture(tickFuture);
+				
+				this.releaseGeneratedChunks(genEvent);
+			}
+			#else
+			this.releaseGeneratedChunks(genEvent);
 			#endif
 		}
+	}
+	
+	private void releaseGeneratedChunks(ChunkGenEvent genEvent)
+	{
+		ArrayList<CompletableFuture<Void>> releaseFutures = new ArrayList<>();
+		
+		// release all chunks from the server to prevent out of memory issues.
+		// on versions <= 1.12.2 each release also covers that chunk's neighbors,
+		// which were acquired in requestChunkFromServerAsync.
+		Iterator<ChunkPos> chunkPosIterator = ChunkPosGenStream.getIterator(genEvent.minChunkPos.getX(), genEvent.minChunkPos.getZ(), genEvent.widthInChunks, 0);
+		while (chunkPosIterator.hasNext())
+		{
+			ChunkPos chunkPos = chunkPosIterator.next();
+			releaseFutures.add(this.releaseChunkFromServerAsync(this.params.mcServerLevel, chunkPos));
+		}
+		
+		// wait for all release futures to finish to prevent an issue where DH queues
+		// tickets faster than MC can clear them out
+		for (int i = 0; i < releaseFutures.size(); i++)
+		{
+			CompletableFuture<Void> releaseFuture = releaseFutures.get(i);
+			this.joinServerCleanupFuture(releaseFuture);
+		}
+		
+		// tick after all unloads are queued so MC actually frees the chunks
+		#if MC_VER <= MC_1_12_2
+		CompletableFuture<Void> tickFuture = ServerThreadTaskHandler.INSTANCE.queueEssentialTask(() ->
+		{
+			try
+			{
+				if (!this.isLevelLoaded())
+				{
+					return null;
+				}
+				
+				ChunkProviderServer provider = (ChunkProviderServer) this.params.mcServerLevel.getChunkProvider();
+				// Each pump frees a limited number of chunks so several are generally needed,
+				// but we want to avoid an endless loop.
+				int remainingDrainAttemptCount = MAX_UNLOAD_DRAIN_ATTEMPT_COUNT;
+				#if MC_VER <= MC_1_7_10
+				while (!provider.chunksToUnload.isEmpty()
+					&& !provider.loadedChunks.isEmpty()
+					&& remainingDrainAttemptCount-- > 0)
+				{
+					provider.unloadQueuedChunks();
+				}
+				#else
+				while (!provider.droppedChunks.isEmpty() && remainingDrainAttemptCount-- > 0)
+				{
+					provider.tick();
+				}
+				#endif
+			}
+			catch (Exception e)
+			{
+				LOGGER.warn("Failed to drain internal server chunk unloads. Error: ["+e.getMessage()+"]", e);
+			}
+			
+			return null;
+		});
+		this.joinServerCleanupFuture(tickFuture);
+		#endif	
 	}
 	private void joinServerCleanupFuture(CompletableFuture<Void> future)
 	{
