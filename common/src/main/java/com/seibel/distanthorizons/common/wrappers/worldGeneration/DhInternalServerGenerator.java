@@ -339,8 +339,8 @@ public class DhInternalServerGenerator
 	{
 		if (!(loader instanceof AnvilChunkLoader))
 		{
-			// unknown loader: keep the old behavior
-			return loader.loadChunk(level, x, z);
+			// unknown loader: do not load the chunk
+			return null;
 		}
 		
 		Object[] data = ((AnvilChunkLoader) loader).loadChunk__Async(level, x, z);
