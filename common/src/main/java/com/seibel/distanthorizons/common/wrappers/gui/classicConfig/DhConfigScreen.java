@@ -12,6 +12,7 @@ import java.util.function.Predicate;
 import java.util.regex.Pattern;
 
 import com.seibel.distanthorizons.api.enums.config.DisallowSelectingViaConfigGui;
+import com.seibel.distanthorizons.api.enums.worldGeneration.EDhApiGeneratorPlan;
 import com.seibel.distanthorizons.common.wrappers.gui.*;
 import com.seibel.distanthorizons.common.wrappers.gui.config.ConfigGuiInfo;
 import com.seibel.distanthorizons.common.wrappers.minecraft.MinecraftClientWrapper;
@@ -504,12 +505,22 @@ class DhConfigScreen extends DhScreen
 		
 		String translatableEnumPrefix = TRANSLATION_PREFIX + "enum." + enumClass.getSimpleName() + ".";
 		#if MC_VER <= MC_1_7_10
-		Function<Object, String> getEnumTranslatableFunc = (value) -> Translatable(translatableEnumPrefix + value.toString());
+		Function<Object, String> getEnumLabel;
 		#elif MC_VER <= MC_1_12_2
-		Function<Object, ITextComponent> getEnumTranslatableFunc = (value) -> Translatable(translatableEnumPrefix + value.toString());
+		Function<Object, ITextComponent> getEnumLabel;
 		#else
-		Function<Object, Component> getEnumTranslatableFunc = (value) -> Translatable(translatableEnumPrefix + value.toString());
+		Function<Object, Component> getEnumLabel;
 		#endif
+		getEnumLabel = value ->
+		{
+			if (value instanceof EDhApiGeneratorPlan)
+			{
+				EDhApiGeneratorPlan plan = (EDhApiGeneratorPlan) value;
+				String color = plan == EDhApiGeneratorPlan.DISABLED ? MinecraftTextFormat.RED : MinecraftTextFormat.GREEN;
+				return TextOrLiteral(color + plan.name() + MinecraftTextFormat.CLEAR_FORMATTING);
+			}
+			return Translatable(translatableEnumPrefix + value.toString());
+		};
 		
 		configGuiInfo.buttonOptionMap =
 			#if MC_VER <= MC_1_7_10
@@ -601,15 +612,15 @@ class DhConfigScreen extends DhScreen
 					
 					#if MC_VER <= MC_1_7_10
 					button.enabled = !enumConfigEntry.apiIsOverriding();
-					button.displayString = getEnumTranslatableFunc.apply(enumConfigEntry.get());
+					button.displayString = getEnumLabel.apply(enumConfigEntry.get());
 					#elif MC_VER <= MC_1_12_2
 					button.enabled = !enumConfigEntry.apiIsOverriding();
-					button.displayString = getEnumTranslatableFunc.apply(enumConfigEntry.get()).getFormattedText();
+					button.displayString = getEnumLabel.apply(enumConfigEntry.get()).getFormattedText();
 					#else
 					button.active = !enumConfigEntry.apiIsOverriding();
-					button.setMessage(getEnumTranslatableFunc.apply(enumConfigEntry.get()));
+					button.setMessage(getEnumLabel.apply(enumConfigEntry.get()));
 					#endif
-				}, getEnumTranslatableFunc);
+				}, getEnumLabel);
 	}
 	
 	private boolean tryCreateInputField(AbstractConfigBase<?> configBase)
@@ -729,11 +740,6 @@ class DhConfigScreen extends DhScreen
 				#else
 				Map.Entry<Button.OnPress, Function<Object, Component>> widget = configGuiInfo.buttonOptionMap;
 				#endif
-				
-				if (configEntry.getType().isEnum())
-				{
-					widget.setValue((value) -> Translatable(TRANSLATION_PREFIX + "enum." + configEntry.getType().getSimpleName() + "." + value.toString()));
-				}
 				
 				#if MC_VER <= MC_1_12_2
 				GuiButton button = MakeBtn(
