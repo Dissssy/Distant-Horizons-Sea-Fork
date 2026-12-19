@@ -37,9 +37,6 @@ import net.minecraft.world.chunk.Chunk;
 import net.minecraft.world.gen.ChunkProviderServer;
 import net.minecraftforge.common.DimensionManager;
 import net.minecraftforge.common.ForgeChunkManager;
-import net.minecraft.nbt.NBTTagCompound;
-import net.minecraft.nbt.NBTTagList;
-import net.minecraft.tileentity.TileEntity;
 import net.minecraft.world.chunk.storage.AnvilChunkLoader;
 import net.minecraft.world.chunk.storage.IChunkLoader;
 #elif MC_VER <= MC_1_12_2
@@ -49,12 +46,7 @@ import net.minecraft.world.chunk.Chunk;
 import net.minecraft.world.gen.ChunkProviderServer;
 import net.minecraftforge.common.DimensionManager;
 import net.minecraftforge.common.ForgeChunkManager;
-import net.minecraft.server.MinecraftServer;
 import net.minecraft.world.chunk.storage.AnvilChunkLoader;
-import net.minecraft.world.storage.ThreadedFileIOBase;
-import net.minecraft.nbt.NBTTagCompound;
-import net.minecraft.nbt.NBTTagList;
-import net.minecraft.tileentity.TileEntity;
 import net.minecraft.world.chunk.storage.IChunkLoader;
 #else
 import net.minecraft.server.level.ChunkHolder;
@@ -357,21 +349,7 @@ public class DhInternalServerGenerator
 			return null;
 		}
 		
-		Chunk chunk = (Chunk) data[0];
-		NBTTagList tileList = ((NBTTagCompound) data[1]).getCompoundTag("Level").getTagList("TileEntities", 10);
-		for (int i = 0; i < tileList.tagCount(); i++)
-		{
-			#if MC_VER <= MC_1_7_10
-			TileEntity tile = TileEntity.createAndLoadEntity(tileList.getCompoundTagAt(i));
-			#else
-			TileEntity tile = TileEntity.create(level, tileList.getCompoundTagAt(i));
-			#endif
-			if (tile != null)
-			{
-				chunk.addTileEntity(tile);
-			}
-		}
-		return chunk;
+		return (Chunk) data[0];
 	}
 	#endif
 	
