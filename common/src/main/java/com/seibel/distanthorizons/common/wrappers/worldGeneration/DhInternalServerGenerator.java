@@ -341,6 +341,7 @@ public class DhInternalServerGenerator
 	}
 	#endif
 	
+	#if MC_VER <= MC_1_12_2
 	@Nullable
 	private Chunk readChunkFromDisk(IChunkLoader loader, WorldServer level, int x, int z) throws IOException
 	{
@@ -372,6 +373,7 @@ public class DhInternalServerGenerator
 		}
 		return chunk;
 	}
+	#endif
 	
 	public void generateChunksViaInternalServer(ChunkGenEvent genEvent)
 	{
