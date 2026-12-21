@@ -89,6 +89,14 @@ public class DhRoughSurfaceGenerator implements IRoughGenerator
 	private static final long NO_HEIGHT_GENERATED = Long.MIN_VALUE;
 	private static final int NO_WATER_HEIGHT = Integer.MIN_VALUE;
 	
+	/** 
+	 * Structures won't be generated for detail levels above this. <br>
+	 * Each request covers 4x the area of the previous detail level, 
+	 * so above this point finding structures takes longer than generating the terrain (3 is about 2x, 4 is about 6x) 
+	 * and most buildings are only 1 or 2 columns wide.
+	 */
+	private static final byte MAX_STRUCTURE_DETAIL_LEVEL = 2;
+	
 	/** measured in blocks */
 	private static final int MAX_UNDERWATER_HEIGHT_DEVIATION = 8;
 	
@@ -227,6 +235,8 @@ public class DhRoughSurfaceGenerator implements IRoughGenerator
 			#if MC_VER > MC_26_2_0
 			RoughSurfaceBlockFinder.Request surfaceBlockRequest = this.tryCreateSurfaceBlockRequest();
 			IBlockStateWrapper previousSurfaceBlock = null;
+			
+			List<RoughStructure> structures = this.getStructures(chunkPosMinX, chunkPosMinZ, width, detailLevel);
 			#endif
 			
 			for (int x = 0; x < width; x++)
@@ -240,6 +250,21 @@ public class DhRoughSurfaceGenerator implements IRoughGenerator
 					
 					// surface height
 					int surfaceHeight = (int) heightmap.getLong(x + width * z);
+					#if MC_VER > MC_26_2_0
+					for (int i = 0; i < structures.size(); i++)
+					{
+						RoughStructure.Column structureColumn = structures.get(i).getColumn(blockX, blockZ);
+						if (structureColumn != null)
+						{
+							surfaceHeight = structureColumn.terrainHeight - levelMinHeight;
+						}
+						else
+						{
+							// flatten the ground around buildings
+							surfaceHeight = structures.get(i).getAdjustedTerrainHeight(blockX, blockZ, surfaceHeight + levelMinHeight) - levelMinHeight;
+						}
+					}
+					#endif
 					
 					// water height
 					int waterHeight = NO_WATER_HEIGHT;
@@ -305,11 +330,25 @@ public class DhRoughSurfaceGenerator implements IRoughGenerator
 					
 					// populate datasource
 					this.populateApiDataPoints(
-						pooledFullDataSource, apiDataPoints, 
+						apiDataPoints, 
 						waterHeight, surfaceHeight, 
 						isFrozen, surfaceBlock, biomeWrapper, 
-						this.genParams.relativeMaxHeight, 
-						x, z);
+						this.genParams.relativeMaxHeight);
+					
+					
+					// structures
+					#if MC_VER > MC_26_2_0
+					for (int i = 0; i < structures.size(); i++)
+					{
+						RoughStructure.Column structureColumn = structures.get(i).getColumn(blockX, blockZ);
+						if (structureColumn != null)
+						{
+							apiDataPoints = this.addStructureToDataPoints(apiDataPoints, structureColumn, waterHeight, biomeWrapper);
+						}
+					}
+					#endif
+					
+					pooledFullDataSource.setApiDataPointColumn(x, z, EDhApiWorldGenerationStep.SURFACE, apiDataPoints);
 				}
 			}
 		}
@@ -323,12 +362,11 @@ public class DhRoughSurfaceGenerator implements IRoughGenerator
 		resultConsumer.accept(pooledFullDataSource);
 	}
 	private void populateApiDataPoints(
-		IDhApiFullDataSource pooledFullDataSource, ArrayList<DhApiTerrainDataPoint> apiDataPoints, 
+		ArrayList<DhApiTerrainDataPoint> apiDataPoints, 
 		int waterHeight, int surfaceHeight, 
 		boolean isFrozen, 
 		IBlockStateWrapper surfaceBlock, IBiomeWrapper biomeWrapper, 
-		int relativeMaxHeight, 
-		int x, int z)
+		int relativeMaxHeight)
 	{
 		// clear the pooled array before we start populating it
 		apiDataPoints.clear();
@@ -400,10 +438,96 @@ public class DhRoughSurfaceGenerator implements IRoughGenerator
 		// air to world height
 		apiDataPoints.add(DhApiTerrainDataPoint.create((byte) 0, 0, LodUtil.MAX_MC_LIGHT, surfaceHeight, relativeMaxHeight,
 			BlockStateWrapper.AIR, biomeWrapper));
-		
-		pooledFullDataSource.setApiDataPointColumn(x, z, EDhApiWorldGenerationStep.SURFACE, apiDataPoints);
 	}
 	
+	
+	#if MC_VER > MC_26_2_0
+	private List<RoughStructure> getStructures(int chunkPosMinX, int chunkPosMinZ, int width, byte detailLevel)
+	{
+		RoughStructureGenerator structureGenerator = this.genParams.structureGenerator;
+		if (structureGenerator == null
+			|| detailLevel > MAX_STRUCTURE_DETAIL_LEVEL)
+		{
+			return Collections.emptyList();
+		}
+		
+		int minBlockX = chunkPosMinX * 16;
+		int minBlockZ = chunkPosMinZ * 16;
+		int blockWidth = width * BitShiftUtil.powerOfTwo(detailLevel);
+		return structureGenerator.getStructures(
+			minBlockX, minBlockZ,
+			minBlockX + blockWidth - 1, minBlockZ + blockWidth - 1);
+	}
+	
+	/** 
+	 * Replaces part of the given column with a structure's blocks.
+	 * 
+	 * @param terrainDataPoints must be sorted bottom to top without any gaps
+	 * @return a new list, sorted bottom to top without any gaps
+	 */
+	private ArrayList<DhApiTerrainDataPoint> addStructureToDataPoints(
+		ArrayList<DhApiTerrainDataPoint> terrainDataPoints, RoughStructure.Column structureColumn,
+		int waterHeight, IBiomeWrapper biomeWrapper)
+	{
+		int levelMinHeight = this.serverLevelWrapper.getMinHeight();
+		int[] heights = structureColumn.heights;
+		
+		ArrayList<DhApiTerrainDataPoint> newDataPoints = new ArrayList<>();
+		int lastTopY = 0;
+		IBlockStateWrapper blockStateWrapper = null;
+		for (int i = 0; i < heights.length; )
+		{
+			// merge identical blocks
+			int endIndex = i + 1;
+			while (endIndex < heights.length
+				&& heights[endIndex] == heights[endIndex - 1] + 1
+				&& structureColumn.blockStates[endIndex] == structureColumn.blockStates[i])
+			{
+				endIndex++;
+			}
+			
+			int bottomY = heights[i] - levelMinHeight;
+			int topY = heights[endIndex - 1] + 1 - levelMinHeight;
+			addClippedDataPoints(terrainDataPoints, newDataPoints, lastTopY, bottomY);
+			
+			// it gets darker underwater
+			int skyLight = LodUtil.MAX_MC_LIGHT;
+			if (waterHeight != NO_WATER_HEIGHT
+				&& topY < waterHeight)
+			{
+				skyLight = Math.max(LodUtil.MIN_MC_LIGHT, LodUtil.MAX_MC_LIGHT - (waterHeight - topY));
+			}
+			
+			blockStateWrapper = BlockStateWrapper.fromBlockState(structureColumn.blockStates[i], this.serverLevelWrapper, blockStateWrapper);
+			newDataPoints.add(DhApiTerrainDataPoint.create((byte) 0, blockStateWrapper.getLightEmission(), skyLight, bottomY, topY,
+				blockStateWrapper, biomeWrapper));
+			
+			lastTopY = topY;
+			i = endIndex;
+		}
+		
+		addClippedDataPoints(terrainDataPoints, newDataPoints, lastTopY, Integer.MAX_VALUE);
+		return newDataPoints;
+	}
+	/** adds the part of each input datapoint that's between the given heights */
+	private static void addClippedDataPoints(
+		ArrayList<DhApiTerrainDataPoint> inputDataPoints, ArrayList<DhApiTerrainDataPoint> outputDataPoints, 
+		int minY, int maxY)
+	{
+		for (int i = 0; i < inputDataPoints.size(); i++)
+		{
+			DhApiTerrainDataPoint dataPoint = inputDataPoints.get(i);
+			int bottomY = Math.max(dataPoint.bottomYBlockPos, minY);
+			int topY = Math.min(dataPoint.topYBlockPos, maxY);
+			if (bottomY < topY)
+			{
+				outputDataPoints.add(DhApiTerrainDataPoint.create(
+					dataPoint.detailLevel, dataPoint.blockLightLevel, dataPoint.skyLightLevel, bottomY, topY,
+					dataPoint.blockStateWrapper, dataPoint.biomeWrapper));
+			}
+		}
+	}
+	#endif
 	
 	private static long interpHeightFromAdjacentValues(int x, int z, int width, LongArrayList heightmap)
 	{
@@ -1147,6 +1271,9 @@ public class DhRoughSurfaceGenerator implements IRoughGenerator
 		/** null if this world doesn't use MC's surface rules */
 		@Nullable
 		private volatile RoughSurfaceBlockFinder surfaceBlockFinder = null;
+		/** null if this world doesn't have structures */
+		@Nullable
+		private RoughStructureGenerator structureGenerator = null;
 		#endif
 		
 		public boolean isSuperFlatWorld;
@@ -1200,6 +1327,14 @@ public class DhRoughSurfaceGenerator implements IRoughGenerator
 				&& this.chunkGenerator instanceof NoiseBasedChunkGenerator noiseGenerator)
 			{
 				this.surfaceBlockFinder = new RoughSurfaceBlockFinder(this.randomState, noiseGenerator, this.serverLevel);
+				
+				if (this.serverLevel.structureManager().shouldGenerateStructures())
+				{
+					this.structureGenerator = new RoughStructureGenerator(
+						this.serverLevel, this.chunkGenerator,
+						this.serverLevel.getChunkSource().getGeneratorState(), this.serverLevel.getStructureTemplateManager(),
+						this.heightFinder::findSurfaceHeight);
+				}
 			}
 			
 			#endif
