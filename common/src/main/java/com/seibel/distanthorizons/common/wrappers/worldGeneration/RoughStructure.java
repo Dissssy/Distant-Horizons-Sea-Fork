@@ -8,12 +8,8 @@ public class RoughStructure { }
 #else
 
 import com.seibel.distanthorizons.common.wrappers.worldGeneration.mimicObject.RoughWorldGenLevel;
-import it.unimi.dsi.fastutil.longs.Long2ObjectMap;
 import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap;
-import it.unimi.dsi.fastutil.longs.LongArrayList;
-import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.ChunkPos;
-import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.levelgen.structure.BoundingBox;
 import net.minecraft.world.level.levelgen.structure.PoolElementStructurePiece;
 import net.minecraft.world.level.levelgen.structure.StructurePiece;
@@ -36,11 +32,6 @@ public final class RoughStructure
 	
 	/** how far outside a building the terrain is blended, measured in blocks */
 	public static final int TERRAIN_BLEND_RADIUS = 8;
-	/** 
-	 * Structure blocks deeper than this aren't visible so they aren't stored. 
-	 * Slightly below the surface is kept to handle small differences in LOD height.
-	 */
-	private static final int MAX_BLOCKS_BELOW_SURFACE = 4;
 	
 	
 	/** null if empty */
@@ -48,7 +39,7 @@ public final class RoughStructure
 	private final BoundingBox boundingBox;
 	/** buildings that need flat ground */
 	private final List<FlatArea> flatAreas;
-	private final Long2ObjectOpenHashMap<Column> columnByPos = new Long2ObjectOpenHashMap<>();
+	private final Long2ObjectOpenHashMap<RoughBlockColumn> columnByPos = new Long2ObjectOpenHashMap<>();
 	private int blockCount = 0;
 	
 	
@@ -95,51 +86,10 @@ public final class RoughStructure
 	/** should only be called once, before other threads can see this object */
 	public void setBlocks(RoughWorldGenLevel level)
 	{
-		// group by column
-		Long2ObjectOpenHashMap<LongArrayList> positionsByColumn = new Long2ObjectOpenHashMap<>();
-		for (Long2ObjectMap.Entry<BlockState> entry : level.getPlacedBlocks().long2ObjectEntrySet())
+		this.columnByPos.putAll(RoughBlockColumn.createColumns(level));
+		for (RoughBlockColumn column : this.columnByPos.values())
 		{
-			long blockPos = entry.getLongKey();
-			int blockX = BlockPos.getX(blockPos);
-			int blockY = BlockPos.getY(blockPos);
-			int blockZ = BlockPos.getZ(blockPos);
-			
-			int terrainHeight = level.getTerrainHeight(blockX, blockZ);
-			if (blockY < terrainHeight - MAX_BLOCKS_BELOW_SURFACE)
-			{
-				continue;
-			}
-			if (blockY >= terrainHeight
-				&& blockY >= level.getSeaLevel()
-				&& entry.getValue().isAir())
-			{
-				// already air
-				continue;
-			}
-			
-			positionsByColumn
-				.computeIfAbsent(ChunkPos.pack(blockX, blockZ), (key) -> new LongArrayList())
-				.add(blockPos);
-		}
-		
-		// sort and compress
-		for (Long2ObjectMap.Entry<LongArrayList> entry : positionsByColumn.long2ObjectEntrySet())
-		{
-			LongArrayList positions = entry.getValue();
-			positions.sort((a, b) -> Integer.compare(BlockPos.getY(a), BlockPos.getY(b)));
-			
-			int[] heights = new int[positions.size()];
-			BlockState[] blockStates = new BlockState[positions.size()];
-			for (int i = 0; i < heights.length; i++)
-			{
-				long blockPos = positions.getLong(i);
-				heights[i] = BlockPos.getY(blockPos);
-				blockStates[i] = level.getPlacedBlocks().get(blockPos);
-			}
-			this.columnByPos.put(entry.getLongKey(), new Column(
-				level.getTerrainHeight(ChunkPos.getX(entry.getLongKey()), ChunkPos.getZ(entry.getLongKey())),
-				heights, blockStates));
-			this.blockCount += heights.length;
+			this.blockCount += column.heights.length;
 		}
 	}
 	
@@ -163,7 +113,7 @@ public final class RoughStructure
 	
 	/** @return null if this structure doesn't have any blocks in the given column */
 	@Nullable
-	public Column getColumn(int blockX, int blockZ) { return this.columnByPos.get(ChunkPos.pack(blockX, blockZ)); }
+	public RoughBlockColumn getColumn(int blockX, int blockZ) { return this.columnByPos.get(ChunkPos.pack(blockX, blockZ)); }
 	
 	/** 
 	 * MC flattens the ground around some structures (IE villages) 
@@ -214,26 +164,6 @@ public final class RoughStructure
 	// helper classes //
 	//================//
 	//region
-	
-	/** A vertical slice of the structure, sorted bottom to top. */
-	public static final class Column
-	{
-		/** 
-		 * The block position directly above the surface when this structure was created. 
-		 * Should be used instead of the LOD's height, otherwise paths may be buried or floating.
-		 */
-		public final int terrainHeight;
-		/** in block positions, there can be gaps */
-		public final int[] heights;
-		public final BlockState[] blockStates;
-		
-		private Column(int terrainHeight, int[] heights, BlockState[] blockStates)
-		{
-			this.terrainHeight = terrainHeight;
-			this.heights = heights;
-			this.blockStates = blockStates;
-		}
-	}
 	
 	private static final class FlatArea
 	{

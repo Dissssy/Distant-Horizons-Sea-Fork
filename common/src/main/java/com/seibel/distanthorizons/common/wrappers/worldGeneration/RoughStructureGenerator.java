@@ -14,7 +14,6 @@ import com.seibel.distanthorizons.common.wrappers.worldGeneration.mimicObject.Ro
 import com.seibel.distanthorizons.core.config.Config;
 import com.seibel.distanthorizons.core.logging.DhLogger;
 import com.seibel.distanthorizons.core.logging.DhLoggerBuilder;
-import it.unimi.dsi.fastutil.longs.Long2IntOpenHashMap;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Holder;
 import net.minecraft.server.level.ServerLevel;
@@ -219,7 +218,7 @@ public final class RoughStructureGenerator
 			{
 				try
 				{
-					HeightGrid heightGrid = new HeightGrid(this.heightGetter, this.serverLevel.getMinY());
+					RoughHeightGrid heightGrid = new RoughHeightGrid(this.heightGetter, this.serverLevel.getMinY());
 					StructureStart start = this.createStart(set.value(), chunkPos, heightGrid);
 					structure = (start != null) ? this.placeStructure(start, chunkPos, heightGrid) : RoughStructure.EMPTY;
 				}
@@ -245,7 +244,7 @@ public final class RoughStructureGenerator
 	 * @return null if nothing can generate here 
 	 */
 	@Nullable
-	private StructureStart createStart(StructureSet set, ChunkPos chunkPos, HeightGrid heightGrid)
+	private StructureStart createStart(StructureSet set, ChunkPos chunkPos, RoughHeightGrid heightGrid)
 	{
 		ChunkGenerator roughGenerator = new RoughHeightChunkGenerator(this.chunkGenerator, heightGrid);
 		Climate.Sampler climateSampler = this.structureState.randomState().createClimateSampler(SamplerContext.builder().enableCaches().build());
@@ -304,7 +303,7 @@ public final class RoughStructureGenerator
 		#endif
 	}
 	
-	private RoughStructure placeStructure(StructureStart start, ChunkPos chunkPos, HeightGrid heightGrid)
+	private RoughStructure placeStructure(StructureStart start, ChunkPos chunkPos, RoughHeightGrid heightGrid)
 	{
 		List<StructurePiece> pieces = start.getPieces();
 		BoundingBox startBox = start.getBoundingBox();
@@ -368,76 +367,6 @@ public final class RoughStructureGenerator
 	// helper classes //
 	//================//
 	//region
-	
-	/** 
-	 * Finds the terrain height every few blocks and interpolates the rest,
-	 * since structures need the height for thousands of columns. <br>
-	 * Not thread safe.
-	 */
-	private static final class HeightGrid implements RoughWorldGenLevel.IHeightGetter
-	{
-		/** MC's terrain noise is also interpolated every 4 blocks, so this doesn't lose much detail */
-		private static final int SPACING = 4;
-		private static final int HEIGHT_NOT_FOUND = Integer.MIN_VALUE;
-		
-		private final RoughWorldGenLevel.IHeightGetter parent;
-		private final int levelMinHeight;
-		private final Long2IntOpenHashMap heightByPos = new Long2IntOpenHashMap();
-		
-		
-		
-		private HeightGrid(RoughWorldGenLevel.IHeightGetter parent, int levelMinHeight)
-		{
-			this.parent = parent;
-			this.levelMinHeight = levelMinHeight;
-			this.heightByPos.defaultReturnValue(HEIGHT_NOT_FOUND);
-		}
-		
-		
-		
-		@Override
-		public int getHeight(int blockX, int blockZ)
-		{
-			int gridX = Math.floorDiv(blockX, SPACING) * SPACING;
-			int gridZ = Math.floorDiv(blockZ, SPACING) * SPACING;
-			if (gridX == blockX && gridZ == blockZ)
-			{
-				return this.getGridHeight(gridX, gridZ);
-			}
-			
-			int h00 = this.getGridHeight(gridX, gridZ);
-			int h10 = this.getGridHeight(gridX + SPACING, gridZ);
-			int h01 = this.getGridHeight(gridX, gridZ + SPACING);
-			int h11 = this.getGridHeight(gridX + SPACING, gridZ + SPACING);
-			
-			double percentX = (blockX - gridX) / (double) SPACING;
-			double percentZ = (blockZ - gridZ) / (double) SPACING;
-			
-			if (h00 <= this.levelMinHeight || h10 <= this.levelMinHeight 
-				|| h01 <= this.levelMinHeight || h11 <= this.levelMinHeight)
-			{
-				// don't create a slope between floating islands and the void
-				return (percentX < 0.5)
-					? ((percentZ < 0.5) ? h00 : h01)
-					: ((percentZ < 0.5) ? h10 : h11);
-			}
-			
-			double north = h00 + (h10 - h00) * percentX;
-			double south = h01 + (h11 - h01) * percentX;
-			return (int) Math.round(north + (south - north) * percentZ);
-		}
-		private int getGridHeight(int gridX, int gridZ)
-		{
-			long key = ChunkPos.pack(gridX, gridZ);
-			int height = this.heightByPos.get(key);
-			if (height == HEIGHT_NOT_FOUND)
-			{
-				height = this.parent.getHeight(gridX, gridZ);
-				this.heightByPos.put(key, height);
-			}
-			return height;
-		}
-	}
 	
 	private record StructureKey(StructureSet set, ChunkPos chunkPos)
 	{

@@ -23,6 +23,7 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.flag.FeatureFlagSet;
 import net.minecraft.world.level.ChunkPos;
+import net.minecraft.world.level.LightLayer;
 import net.minecraft.world.level.WorldGenLevel;
 import net.minecraft.world.level.biome.Biome;
 import net.minecraft.world.level.biome.BiomeManager;
@@ -76,7 +77,7 @@ public class RoughWorldGenLevel implements WorldGenLevel
 	private final ServerLevel serverLevel;
 	private final IHeightGetter heightGetter;
 	private final RandomSource random;
-	private final BiomeManager biomeManager;
+	private BiomeManager biomeManager;
 	private final int seaLevel;
 	private final int minY;
 	private final int height;
@@ -84,6 +85,17 @@ public class RoughWorldGenLevel implements WorldGenLevel
 	private final Long2IntOpenHashMap heightByColumn = new Long2IntOpenHashMap();
 	/** keys are from {@link BlockPos#asLong()} */
 	private final Long2ObjectOpenHashMap<BlockState> placedBlocks = new Long2ObjectOpenHashMap<>();
+	
+	/** null if the ground and biomes don't matter */
+	@Nullable
+	private IGroundGetter groundGetter = null;
+	@Nullable
+	private IBiomeGetter biomeGetter = null;
+	private final Long2ObjectOpenHashMap<BlockState> groundByColumn = new Long2ObjectOpenHashMap<>();
+	/** the block position directly above the highest placed block, only used for trees */
+	private final Long2IntOpenHashMap placedHeightByColumn = new Long2IntOpenHashMap();
+	/** same as {@link RoughWorldGenLevel#placedHeightByColumn} but ignores leaves */
+	private final Long2IntOpenHashMap placedHeightNoLeavesByColumn = new Long2IntOpenHashMap();
 	
 	/** some structures require a chunk object, even though they don't use its blocks */
 	@Nullable
@@ -106,12 +118,25 @@ public class RoughWorldGenLevel implements WorldGenLevel
 		this.minY = serverLevel.getMinY();
 		this.height = serverLevel.getHeight();
 		this.heightByColumn.defaultReturnValue(HEIGHT_NOT_FOUND);
+		this.placedHeightByColumn.defaultReturnValue(HEIGHT_NOT_FOUND);
+		this.placedHeightNoLeavesByColumn.defaultReturnValue(HEIGHT_NOT_FOUND);
 		
 		#if MC_VER <= MC_26_3_0
 		this.biomeManager = new BiomeManager(serverLevel::getUncachedNoiseBiome, BiomeManager.obfuscateSeed(serverLevel.getSeed()));
 		#else
 		this.biomeManager = new BiomeManager(serverLevel::getUncachedBiome, BiomeManager.obfuscateSeed(serverLevel.getSeed()));
 		#endif
+	}
+	
+	/** 
+	 * Trees need to know what they're growing on and,
+	 * unlike structures, can't be placed on top of each other.
+	 */
+	public void setTreeSettings(IBiomeGetter biomeGetter, IGroundGetter groundGetter)
+	{
+		this.biomeGetter = biomeGetter;
+		this.groundGetter = groundGetter;
+		this.biomeManager = new BiomeManager(biomeGetter::getNoiseBiome, BiomeManager.obfuscateSeed(this.serverLevel.getSeed()));
 	}
 	
 	//endregion
@@ -142,6 +167,27 @@ public class RoughWorldGenLevel implements WorldGenLevel
 		return terrainHeight;
 	}
 	
+	/** should only be called after {@link RoughWorldGenLevel#setTreeSettings} */
+	public Holder<Biome> getSurfaceBiome(int blockX, int blockZ)
+	{ return this.biomeGetter.getNoiseBiome(blockX >> 2, this.getTerrainHeight(blockX, blockZ) >> 2, blockZ >> 2); }
+	
+	private BlockState getGround(int blockX, int blockZ, int terrainHeight)
+	{
+		if (this.groundGetter == null)
+		{
+			return GROUND;
+		}
+		
+		long columnKey = ChunkPos.pack(blockX, blockZ);
+		BlockState ground = this.groundByColumn.get(columnKey);
+		if (ground == null)
+		{
+			ground = this.groundGetter.getGround(blockX, blockZ, terrainHeight);
+			this.groundByColumn.put(columnKey, ground);
+		}
+		return ground;
+	}
+	
 	//endregion
 	
 	
@@ -165,9 +211,11 @@ public class RoughWorldGenLevel implements WorldGenLevel
 		{
 			return AIR;
 		}
-		else if (blockY < this.getTerrainHeight(pos.getX(), pos.getZ()))
+		
+		int terrainHeight = this.getTerrainHeight(pos.getX(), pos.getZ());
+		if (blockY < terrainHeight)
 		{
-			return GROUND;
+			return (blockY == terrainHeight - 1) ? this.getGround(pos.getX(), pos.getZ(), terrainHeight) : GROUND;
 		}
 		else
 		{
@@ -185,6 +233,21 @@ public class RoughWorldGenLevel implements WorldGenLevel
 		}
 		
 		this.placedBlocks.put(pos.asLong(), blockState);
+		
+		if (this.groundGetter != null
+			&& Heightmap.Types.OCEAN_FLOOR.isOpaque().test(blockState))
+		{
+			long columnKey = ChunkPos.pack(pos.getX(), pos.getZ());
+			if (blockY >= this.placedHeightByColumn.get(columnKey))
+			{
+				this.placedHeightByColumn.put(columnKey, blockY + 1);
+			}
+			if (blockY >= this.placedHeightNoLeavesByColumn.get(columnKey)
+				&& Heightmap.Types.MOTION_BLOCKING_NO_LEAVES.isOpaque().test(blockState))
+			{
+				this.placedHeightNoLeavesByColumn.put(columnKey, blockY + 1);
+			}
+		}
 		return true;
 	}
 	
@@ -206,13 +269,16 @@ public class RoughWorldGenLevel implements WorldGenLevel
 	public BlockEntity getBlockEntity(BlockPos pos) { return null; }
 	
 	/** 
-	 * Placed blocks are ignored since structures 
+	 * Placed blocks are ignored for structures since they
 	 * should be placed relative to the terrain, not each other. 
 	 */
 	@Override
 	public int getHeight(Heightmap.Types type, int blockX, int blockZ)
 	{
-		int terrainHeight = this.getTerrainHeight(blockX, blockZ);
+		Long2IntOpenHashMap placedHeights = (type == Heightmap.Types.MOTION_BLOCKING_NO_LEAVES) ? this.placedHeightNoLeavesByColumn : this.placedHeightByColumn;
+		int terrainHeight = Math.max(
+			this.getTerrainHeight(blockX, blockZ),
+			placedHeights.get(ChunkPos.pack(blockX, blockZ))); // always the lowest possible height for structures
 		boolean ignoreWater = (type == Heightmap.Types.OCEAN_FLOOR || type == Heightmap.Types.OCEAN_FLOOR_WG);
 		return ignoreWater ? terrainHeight : Math.max(terrainHeight, this.seaLevel);
 	}
@@ -283,6 +349,14 @@ public class RoughWorldGenLevel implements WorldGenLevel
 	public WorldBorder getWorldBorder() { return this.serverLevel.getWorldBorder(); }
 	@Override
 	public LevelLightEngine getLightEngine() { return this.serverLevel.getLightEngine(); }
+	/** 
+	 * MC generates features before lighting, so everything is dark. <br>
+	 * These also prevent us from accessing the server's lighting on the wrong thread. 
+	 */
+	@Override
+	public int getBrightness(LightLayer layer, BlockPos pos) { return 0; }
+	@Override
+	public int getRawBrightness(BlockPos pos, int darkening) { return 0; }
 	@Override
 	public DifficultyInstance getCurrentDifficultyAt(BlockPos pos) { return new DifficultyInstance(this.serverLevel.getDifficulty(), 0L, 0L, 0.0f); }
 	
@@ -351,6 +425,24 @@ public class RoughWorldGenLevel implements WorldGenLevel
 	{
 		/** @return the block position directly above the solid surface */
 		int getHeight(int blockX, int blockZ);
+	}
+	
+	@FunctionalInterface
+	public interface IGroundGetter
+	{
+		/** 
+		 * @param surfaceHeight the block position directly above the surface 
+		 * @return the block at the top of the terrain
+		 */
+		BlockState getGround(int blockX, int blockZ, int surfaceHeight);
+	}
+	
+	/** wraps MC's biome lookup, whose class name changes between MC versions */
+	@FunctionalInterface
+	public interface IBiomeGetter
+	{
+		/** positions are in quarts, IE block position / 4 */
+		Holder<Biome> getNoiseBiome(int quartX, int quartY, int quartZ);
 	}
 	
 	//endregion
