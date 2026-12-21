@@ -54,6 +54,9 @@ import java.util.function.Consumer;
 
 #if MC_VER <= MC_26_2_0
 import net.minecraft.world.level.levelgen.DensityFunction;
+#else
+import net.minecraft.core.BlockPos;
+import net.minecraft.tags.BlockTags;
 #endif
 
 public class DhRoughSurfaceGenerator implements IRoughGenerator
@@ -221,6 +224,11 @@ public class DhRoughSurfaceGenerator implements IRoughGenerator
 			IBiomeGetter biomeGetter = createBiomeGetter(this.genParams);
 			int levelMinHeight = this.serverLevelWrapper.getMinHeight();
 			
+			#if MC_VER > MC_26_2_0
+			RoughSurfaceBlockFinder.Request surfaceBlockRequest = this.tryCreateSurfaceBlockRequest();
+			IBlockStateWrapper previousSurfaceBlock = null;
+			#endif
+			
 			for (int x = 0; x < width; x++)
 			{
 				for (int z = 0; z < width; z++)
@@ -243,26 +251,63 @@ public class DhRoughSurfaceGenerator implements IRoughGenerator
 					
 					
 					// biome
-					IBiomeWrapper biomeWrapper = getBiomeAtBlockPos(
-						biomeGetter, this.serverLevelWrapper,
+					Holder<Biome> biomeHolder = getBiomeAtBlockPos(
+						biomeGetter,
 						blockX,
 						surfaceHeight + levelMinHeight, // convert from level relative to block position
 						blockZ);
-					boolean isColdBiome = biomeWrapper.isColdBiome();
+					IBiomeWrapper biomeWrapper = BiomeWrapper.getBiomeWrapper(biomeHolder, this.serverLevelWrapper);
 					
 					
 					// surface block
-					IBlockStateWrapper surfaceBlock
-						= this.getSurfaceBlockState(
+					IBlockStateWrapper surfaceBlock;
+					#if MC_VER > MC_26_2_0
+					if (surfaceBlockRequest != null)
+					{
+						surfaceBlockRequest.findSurfaceBlock(
+							biomeHolder,
+							blockX, blockZ,
+							surfaceHeight + levelMinHeight,
+							(waterHeight != NO_WATER_HEIGHT) ? (waterHeight + levelMinHeight) : RoughSurfaceBlockFinder.NO_WATER_HEIGHT,
+							getSurfaceGradient(heightmap, width, detailLevel, x, z, /*alongX*/ true),
+							getSurfaceGradient(heightmap, width, detailLevel, x, z, /*alongX*/ false));
+						
+						// the surface may have been lowered and/or covered with water
+						surfaceHeight = surfaceBlockRequest.surfaceHeight - levelMinHeight;
+						if (surfaceBlockRequest.waterHeight != RoughSurfaceBlockFinder.NO_WATER_HEIGHT)
+						{
+							waterHeight = surfaceBlockRequest.waterHeight - levelMinHeight;
+						}
+						
+						// adjacent columns often have the same block
+						surfaceBlock = BlockStateWrapper.fromBlockState(surfaceBlockRequest.blockState, this.serverLevelWrapper, previousSurfaceBlock);
+						previousSurfaceBlock = surfaceBlock;
+					}
+					else
+					#endif
+					{
+						surfaceBlock = this.getSurfaceBlockState(
 							biomeWrapper,
 							blockX, blockZ);
+					}
+					
+					
+					// snow/ice
+					#if MC_VER <= MC_26_2_0
+					boolean isFrozen = biomeWrapper.isColdBiome();
+					#else
+					boolean isFrozen = this.isColumnFrozen(
+						biomeHolder, surfaceBlock,
+						blockX, blockZ,
+						surfaceHeight, waterHeight);
+					#endif
 					
 					
 					// populate datasource
 					this.populateApiDataPoints(
 						pooledFullDataSource, apiDataPoints, 
 						waterHeight, surfaceHeight, 
-						isColdBiome, surfaceBlock, biomeWrapper, 
+						isFrozen, surfaceBlock, biomeWrapper, 
 						this.genParams.relativeMaxHeight, 
 						x, z);
 				}
@@ -280,7 +325,7 @@ public class DhRoughSurfaceGenerator implements IRoughGenerator
 	private void populateApiDataPoints(
 		IDhApiFullDataSource pooledFullDataSource, ArrayList<DhApiTerrainDataPoint> apiDataPoints, 
 		int waterHeight, int surfaceHeight, 
-		boolean isColdBiome, 
+		boolean isFrozen, 
 		IBlockStateWrapper surfaceBlock, IBiomeWrapper biomeWrapper, 
 		int relativeMaxHeight, 
 		int x, int z)
@@ -301,8 +346,8 @@ public class DhRoughSurfaceGenerator implements IRoughGenerator
 		}
 		else
 		{
-			// uncovered surface blocks use snow in cold biomes
-			if (isColdBiome)
+			// uncovered surface blocks use snow in cold areas
+			if (isFrozen)
 			{
 				surfaceBlock = this.snowBlock;
 			}
@@ -320,7 +365,7 @@ public class DhRoughSurfaceGenerator implements IRoughGenerator
 		// water
 		if (waterHeight != NO_WATER_HEIGHT)
 		{
-			if (isColdBiome)
+			if (isFrozen)
 			{
 				int waterHeightDiff = (waterHeight - surfaceHeight);
 				if (waterHeightDiff >= 2)
@@ -509,6 +554,49 @@ public class DhRoughSurfaceGenerator implements IRoughGenerator
 	// block getting logic //
 	//=====================//
 	//region
+	
+	#if MC_VER > MC_26_2_0
+	/** @return null if this world doesn't use MC's surface rules */
+	@Nullable
+	private RoughSurfaceBlockFinder.Request tryCreateSurfaceBlockRequest()
+	{
+		RoughSurfaceBlockFinder surfaceBlockFinder = this.genParams.surfaceBlockFinder;
+		if (surfaceBlockFinder == null)
+		{
+			return null;
+		}
+		
+		try
+		{
+			return surfaceBlockFinder.new Request();
+		}
+		catch (Exception e)
+		{
+			LOGGER.warn("Unable to use MC's surface rules, falling back to guessing the surface based on the biome. Error: [" + e.getMessage() + "].", e);
+			this.genParams.surfaceBlockFinder = null;
+			return null;
+		}
+	}
+	
+	/** 
+	 * MC's surface rules expect the height difference between the blocks on either side of the target column.
+	 * LOD columns are generally farther apart than that, so the difference has to be scaled down.
+	 */
+	private static int getSurfaceGradient(
+		LongArrayList heightmap, int width, byte detailLevel, 
+		int x, int z, boolean alongX)
+	{
+		int index = alongX ? x : z;
+		int minIndex = Math.max(index - 1, 0);
+		int maxIndex = Math.min(index + 1, width - 1);
+		
+		long minHeight = alongX ? heightmap.getLong(minIndex + width * z) : heightmap.getLong(x + width * minIndex);
+		long maxHeight = alongX ? heightmap.getLong(maxIndex + width * z) : heightmap.getLong(x + width * maxIndex);
+		
+		double blockDistance = (maxIndex - minIndex) * (double) BitShiftUtil.powerOfTwo(detailLevel);
+		return (int) Math.round((maxHeight - minHeight) * 2 / blockDistance);
+	}
+	#endif
 	
 	/**
 	 * Guesses which block is most likely to be 
@@ -725,16 +813,44 @@ public class DhRoughSurfaceGenerator implements IRoughGenerator
 		#endif
 	}
 	
-	private static IBiomeWrapper getBiomeAtBlockPos(
-		IBiomeGetter biomeGetter, IServerLevelWrapper serverLevelWrapper,
+	private static Holder<Biome> getBiomeAtBlockPos(
+		IBiomeGetter biomeGetter,
 		int blockX, int blockY, int blockZ)
 	{
-		Holder<Biome> biomeHolder = biomeGetter.getNoiseBiome(
+		return biomeGetter.getNoiseBiome(
 			QuartPos.fromBlock(blockX),
 			QuartPos.fromBlock(blockY),
 			QuartPos.fromBlock(blockZ));
-		return BiomeWrapper.getBiomeWrapper(biomeHolder, serverLevelWrapper);
 	}
+	
+	#if MC_VER > MC_26_2_0
+	/** 
+	 * Unlike {@link IBiomeWrapper#isColdBiome()} this handles temperature changes 
+	 * due to height, so tall mountains will have snow on their peaks.
+	 */
+	private boolean isColumnFrozen(
+		Holder<Biome> biomeHolder, IBlockStateWrapper surfaceBlock,
+		int blockX, int blockZ,
+		int relativeSurfaceHeight, int relativeWaterHeight)
+	{
+		Biome biome = biomeHolder.value();
+		int seaLevel = this.genParams.chunkGenerator.getSeaLevel();
+		int levelMinHeight = this.serverLevelWrapper.getMinHeight();
+		
+		if (relativeWaterHeight != NO_WATER_HEIGHT)
+		{
+			// ice replaces the top water block
+			BlockPos waterPos = new BlockPos(blockX, relativeWaterHeight + levelMinHeight - 1, blockZ);
+			return !biome.warmEnoughToRain(waterPos, seaLevel);
+		}
+		
+		// snow is placed on top of the surface
+		BlockPos snowPos = new BlockPos(blockX, relativeSurfaceHeight + levelMinHeight, blockZ);
+		return biome.getPrecipitationAt(snowPos, seaLevel) == Biome.Precipitation.SNOW
+			// snow can't be placed on some blocks (IE packed ice)
+			&& !((BlockStateWrapper) surfaceBlock).blockState.is(BlockTags.CANNOT_SUPPORT_SNOW_LAYER);
+	}
+	#endif
 	
 	//endregion
 	
@@ -1028,6 +1144,9 @@ public class DhRoughSurfaceGenerator implements IRoughGenerator
 		private final RoughSurfaceDensitySampler cachedDensity;
 		#else
 		private final RoughSurfaceHeightFinder heightFinder;
+		/** null if this world doesn't use MC's surface rules */
+		@Nullable
+		private volatile RoughSurfaceBlockFinder surfaceBlockFinder = null;
 		#endif
 		
 		public boolean isSuperFlatWorld;
@@ -1076,6 +1195,12 @@ public class DhRoughSurfaceGenerator implements IRoughGenerator
 			this.heightFinder = new RoughSurfaceHeightFinder(
 				this.randomState, 
 				serverLevelWrapper.getMinHeight(), serverLevelWrapper.getMaxHeight());
+			
+			if (!this.isSuperFlatWorld
+				&& this.chunkGenerator instanceof NoiseBasedChunkGenerator noiseGenerator)
+			{
+				this.surfaceBlockFinder = new RoughSurfaceBlockFinder(this.randomState, noiseGenerator, this.serverLevel);
+			}
 			
 			#endif
 			//endregion
