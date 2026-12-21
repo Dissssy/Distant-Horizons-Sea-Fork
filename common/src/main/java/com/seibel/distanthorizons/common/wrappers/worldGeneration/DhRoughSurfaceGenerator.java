@@ -36,6 +36,7 @@ import com.seibel.distanthorizons.coreapi.util.BitShiftUtil;
 import it.unimi.dsi.fastutil.longs.LongArrayList;
 
 import net.minecraft.core.Holder;
+import net.minecraft.core.QuartPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.biome.Biome;
 import net.minecraft.world.level.biome.BiomeSource;
@@ -53,10 +54,6 @@ import java.util.function.Consumer;
 
 #if MC_VER <= MC_26_2_0
 import net.minecraft.world.level.levelgen.DensityFunction;
-import net.minecraft.core.QuartPos;
-#else
-import com.mojang.datafixers.util.Pair;
-import net.minecraft.core.BlockPos;
 #endif
 
 public class DhRoughSurfaceGenerator implements IRoughGenerator
@@ -220,6 +217,10 @@ public class DhRoughSurfaceGenerator implements IRoughGenerator
 			//=====================//
 			//region
 			
+			// shared by every column in this request so climate noise can be re-used
+			IBiomeGetter biomeGetter = createBiomeGetter(this.genParams);
+			int levelMinHeight = this.serverLevelWrapper.getMinHeight();
+			
 			for (int x = 0; x < width; x++)
 			{
 				for (int z = 0; z < width; z++)
@@ -243,9 +244,9 @@ public class DhRoughSurfaceGenerator implements IRoughGenerator
 					
 					// biome
 					IBiomeWrapper biomeWrapper = getBiomeAtBlockPos(
-						this.genParams, this.serverLevelWrapper,
+						biomeGetter, this.serverLevelWrapper,
 						blockX,
-						surfaceHeight,
+						surfaceHeight + levelMinHeight, // convert from level relative to block position
 						blockZ);
 					boolean isColdBiome = biomeWrapper.isColdBiome();
 					
@@ -709,45 +710,30 @@ public class DhRoughSurfaceGenerator implements IRoughGenerator
 	//=============//
 	//region
 	
-	private static IBiomeWrapper getBiomeAtBlockPos(
-		GenParams genParams, IServerLevelWrapper serverLevelWrapper,
-		int blockX, int blockY, int blockZ)
+	/** 
+	 * The returned object may contain caches that aren't thread safe,
+	 * so it should only be used by the thread that created it.
+	 */
+	private static IBiomeGetter createBiomeGetter(GenParams genParams)
 	{
 		#if MC_VER <= MC_26_2_0
-		Holder<Biome> biomeHolder = genParams.biomeSource.getNoiseBiome(
-			QuartPos.fromBlock(blockX), // x
-			QuartPos.fromBlock(blockY), // y
-			QuartPos.fromBlock(blockZ), // z
-			genParams.randomState.sampler()
-		);
-		IBiomeWrapper biomeWrapper = BiomeWrapper.getBiomeWrapper(biomeHolder, serverLevelWrapper);
-		return biomeWrapper;
+		return (quartX, quartY, quartZ) -> genParams.biomeSource.getNoiseBiome(
+			quartX, quartY, quartZ, 
+			genParams.randomState.sampler());
 		#else
-		Pair<BlockPos, Holder<Biome>> biomeHolderPair = genParams.biomeSource.findClosestBiome3d(
-			new BlockPos(blockX, blockY, blockZ),
-			1, // search Radius // only 1 should be necessary, but 
-			1, // sampleResolutionHorizontal,
-			1, // sampleResolutionVertical
-			(testBiomeHolder) -> true, // return any biome the source can give us
-			genParams.randomState,
-			genParams.serverLevel
-		);
-		
-		IBiomeWrapper biomeWrapper;
-		if (biomeHolderPair != null
-			&& biomeHolderPair.getSecond() != null)
-		{
-			biomeWrapper = BiomeWrapper.getBiomeWrapper(biomeHolderPair.getSecond(), serverLevelWrapper);
-		}
-		else
-		{
-			// if there's an issue we may want to return "plains" instead (that's MC's default biome)
-			// but for now this should work
-			biomeWrapper = BiomeWrapper.EMPTY_WRAPPER;
-		}
-		
-		return biomeWrapper;
+		return genParams.biomeSource.createCachingResolver(genParams.randomState)::getNoiseBiome;
 		#endif
+	}
+	
+	private static IBiomeWrapper getBiomeAtBlockPos(
+		IBiomeGetter biomeGetter, IServerLevelWrapper serverLevelWrapper,
+		int blockX, int blockY, int blockZ)
+	{
+		Holder<Biome> biomeHolder = biomeGetter.getNoiseBiome(
+			QuartPos.fromBlock(blockX),
+			QuartPos.fromBlock(blockY),
+			QuartPos.fromBlock(blockZ));
+		return BiomeWrapper.getBiomeWrapper(biomeHolder, serverLevelWrapper);
 	}
 	
 	//endregion
@@ -1082,6 +1068,14 @@ public class DhRoughSurfaceGenerator implements IRoughGenerator
 			//endregion
 			
 		}
+	}
+	
+	/** wraps MC's biome lookup, whose class name and parameters change between MC versions */
+	@FunctionalInterface
+	private interface IBiomeGetter
+	{
+		/** positions are in quarts, IE block position / 4 */
+		Holder<Biome> getNoiseBiome(int quartX, int quartY, int quartZ);
 	}
 	
 	private static class BlockCountPair
