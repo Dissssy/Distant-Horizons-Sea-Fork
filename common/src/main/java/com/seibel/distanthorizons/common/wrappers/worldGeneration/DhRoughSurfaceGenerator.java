@@ -142,7 +142,7 @@ public class DhRoughSurfaceGenerator implements IRoughGenerator
 		ArrayList<DhApiTerrainDataPoint> apiDataPoints = new ArrayList<>();
 		int width = pooledFullDataSource.getWidthInDataColumns();
 		
-		this.genParams.cachedDensity.createThreadLocal();
+		this.genParams.createThreadLocals();
 
 		try(PhantomArrayListCheckout checkout = ARRAY_LIST_POOL.checkoutLongArrays(3))
 		{
@@ -270,7 +270,7 @@ public class DhRoughSurfaceGenerator implements IRoughGenerator
 		}
 		finally
 		{
-			this.genParams.cachedDensity.removeThreadLocal();
+			this.genParams.removeThreadLocals();
 		}
 		
 		//endregion
@@ -755,6 +755,10 @@ public class DhRoughSurfaceGenerator implements IRoughGenerator
 		}
 		
 		
+		#if MC_VER > MC_26_2_0
+		return genParams.heightFinder.findSurfaceHeight(blockX, blockZ);
+		#else
+		
 		// stat notes:
 		// each are with 24 cores for DH
 		// 128 render distance
@@ -785,6 +789,7 @@ public class DhRoughSurfaceGenerator implements IRoughGenerator
 		//
 		//// fall back to the slower, anomaly-aware marching approach
 		//return findSurfaceHeightMarching(genParams, levelWrapper, blockX, blockZ);
+		#endif
 	}
 	
 	private static int findSuperFlatHeight(GenParams genParams, int blockX, int blockZ)
@@ -828,6 +833,8 @@ public class DhRoughSurfaceGenerator implements IRoughGenerator
 		// using a cached value makes world gen very fast
 		return genParams.superFlatHeight;
 	}
+	
+	#if MC_VER <= MC_26_2_0
 	
 	/** 
 	 * May behave strangely if the world has very large overhangs. <br>
@@ -976,6 +983,8 @@ public class DhRoughSurfaceGenerator implements IRoughGenerator
 	private static boolean isNoiseSolidAtBlockPos(GenParams genParams, int blockX, int blockY, int blockZ)
 	{ return genParams.cachedDensity.sampleValue(blockX, blockY, blockZ) > 0.0; }
 	
+	#endif
+	
 	//endregion
 	
 	
@@ -1016,8 +1025,10 @@ public class DhRoughSurfaceGenerator implements IRoughGenerator
 		
 		#if MC_VER <= MC_26_2_0
 		public DensityFunction density;
-		#endif
 		private final RoughSurfaceDensitySampler cachedDensity;
+		#else
+		private final RoughSurfaceHeightFinder heightFinder;
+		#endif
 		
 		public boolean isSuperFlatWorld;
 		public int superFlatHeight = Integer.MIN_VALUE;
@@ -1062,11 +1073,31 @@ public class DhRoughSurfaceGenerator implements IRoughGenerator
 			
 			#else
 			
-			this.cachedDensity = new RoughSurfaceDensitySampler(this.randomState, this.randomState.router.finalDensity());
+			this.heightFinder = new RoughSurfaceHeightFinder(
+				this.randomState, 
+				serverLevelWrapper.getMinHeight(), serverLevelWrapper.getMaxHeight());
 			
 			#endif
 			//endregion
 			
+		}
+		
+		public void createThreadLocals()
+		{
+			#if MC_VER <= MC_26_2_0
+			this.cachedDensity.createThreadLocal();
+			#else
+			this.heightFinder.createThreadLocal();
+			#endif
+		}
+		
+		public void removeThreadLocals()
+		{
+			#if MC_VER <= MC_26_2_0
+			this.cachedDensity.removeThreadLocal();
+			#else
+			this.heightFinder.removeThreadLocal();
+			#endif
 		}
 	}
 	
