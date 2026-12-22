@@ -264,8 +264,8 @@ public class DhRoughSurfaceGenerator implements IRoughGenerator
 				for (int z = 0; z < width; z++)
 				{
 					// convert to block pos
-					int blockX = chunkPosMinX * 16 + (x * BitShiftUtil.powerOfTwo(detailLevel));
-					int blockZ = chunkPosMinZ * 16 + (z * BitShiftUtil.powerOfTwo(detailLevel));
+					int blockX = chunkPosMinX * LodUtil.CHUNK_WIDTH + (x * BitShiftUtil.powerOfTwo(detailLevel));
+					int blockZ = chunkPosMinZ * LodUtil.CHUNK_WIDTH + (z * BitShiftUtil.powerOfTwo(detailLevel));
 					
 					
 					// surface height
@@ -1130,11 +1130,18 @@ public class DhRoughSurfaceGenerator implements IRoughGenerator
 	private static IBiomeGetter createBiomeGetter(GenParams genParams)
 	{
 		#if MC_VER <= MC_26_2_0
-		return (quartX, quartY, quartZ) -> genParams.biomeSource.getNoiseBiome(
-			quartX, quartY, quartZ, 
-			genParams.randomState.sampler());
+		return (quartX, quartY, quartZ) -> 
+			genParams.biomeSource.getNoiseBiome(
+				quartX, quartY, quartZ, 
+				genParams.randomState.sampler()
+			);
 		#else
-		return genParams.biomeSource.createCachingResolver(genParams.randomState)::getNoiseBiome;
+		return (quartX, quartY, quartZ) ->
+		{
+			return genParams.biomeSource
+				.createCachingResolver(genParams.randomState)
+				.getNoiseBiome(quartX, quartY, quartZ);
+		};
 		#endif
 	}
 	
