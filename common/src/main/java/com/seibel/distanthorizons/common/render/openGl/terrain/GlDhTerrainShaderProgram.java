@@ -37,7 +37,6 @@ import com.seibel.distanthorizons.coreapi.DependencyInjection.ApiEventInjector;
 import org.lwjgl.opengl.GL11;
 import org.lwjgl.opengl.GL13;
 import org.lwjgl.opengl.GL14;
-import org.lwjgl.opengl.GL31;
 
 import static com.seibel.distanthorizons.lwjgl.LWJGLServiceProvider.LWJGL;
 
@@ -251,7 +250,7 @@ public class GlDhTerrainShaderProgram extends GlShaderProgram implements IDhApiS
 	@Override
 	public void bindVertexBuffer(int vbo)
 	{
-		// quad records are bound in render(), each buffer has its own texture
+		// quad records are bound in render()
 		if (!this.usesQuadRecords())
 		{
 			this.noOffsetVao.bindBufferToAllBindingPoints(vbo);
@@ -496,7 +495,7 @@ public class GlDhTerrainShaderProgram extends GlShaderProgram implements IDhApiS
 						if (bindQuadRecords)
 						{
 							LWJGL.glActiveTexture(GL13.GL_TEXTURE0 + GL_RECORD_BOUND_INDEX);
-							LWJGL.glBindTexture(GL31.GL_TEXTURE_BUFFER, vbo.getRecordTextureId());
+							LWJGL.glBindTexture(GL11.GL_TEXTURE_2D, vbo.getRecordTextureId());
 						}
 						LWJGL.glDrawElements(
 							GL11.GL_TRIANGLES,
@@ -518,9 +517,9 @@ public class GlDhTerrainShaderProgram extends GlShaderProgram implements IDhApiS
 		GlModelQuadTable.INSTANCE.unbind();
 		if (bindQuadRecords)
 		{
-			LWJGL.glActiveTexture(GL13.GL_TEXTURE0 + GL_RECORD_BOUND_INDEX);
-			LWJGL.glBindTexture(GL31.GL_TEXTURE_BUFFER, 0);
-			LWJGL.glActiveTexture(GL13.GL_TEXTURE0);
+			GLMC.glActiveTexture(GL13.GL_TEXTURE0 + GL_RECORD_BOUND_INDEX);
+			GLMC.glBindTexture(0);
+			GLMC.glActiveTexture(GL13.GL_TEXTURE0);
 		}
 		
 		

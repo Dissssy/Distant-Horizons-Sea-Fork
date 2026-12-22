@@ -81,6 +81,8 @@ public class BlazeTextureWrapper implements IDhBlazeTexture, IDhApiBlazeTextureW
 	 * we want written.
 	 */
 	private final boolean clearColorTextureOnResize;
+	/** false when shaders only read the texture */
+	private boolean isRenderTarget = true;
 	
 	
 	
@@ -139,6 +141,7 @@ public class BlazeTextureWrapper implements IDhBlazeTexture, IDhApiBlazeTextureW
 			false);
 		// one sampler for every record texture
 		wrapper.textureSampler = RenderSystem.getSamplerCache().getClampToEdge(FilterMode.NEAREST);
+		wrapper.isRenderTarget = false;
 		return wrapper;
 	}
 	
@@ -270,8 +273,11 @@ public class BlazeTextureWrapper implements IDhBlazeTexture, IDhApiBlazeTextureW
 		int usage =
 			GpuTexture.USAGE_COPY_DST
 				| GpuTexture.USAGE_TEXTURE_BINDING
-				| GpuTexture.USAGE_COPY_SRC
-				| GpuTexture.USAGE_RENDER_ATTACHMENT;
+				| GpuTexture.USAGE_COPY_SRC;
+		if (this.isRenderTarget)
+		{
+			usage |= GpuTexture.USAGE_RENDER_ATTACHMENT;
+		}
 		
 		this.texture = GPU_DEVICE.createTexture(
 			this.name,

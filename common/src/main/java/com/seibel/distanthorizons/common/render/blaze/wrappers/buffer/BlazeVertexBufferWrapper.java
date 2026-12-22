@@ -20,7 +20,6 @@ import com.mojang.renderpearl.api.device.GpuDevice;
 import com.mojang.blaze3d.systems.RenderSystem;
 #endif
 
-import com.seibel.distanthorizons.api.enums.config.EDhApiRenderingApi;
 import com.seibel.distanthorizons.api.interfaces.render.renderDef.objects.IDhApiVertexBufferWrapper;
 import com.seibel.distanthorizons.common.render.blaze.wrappers.texture.BlazeTextureWrapper;
 import com.seibel.distanthorizons.core.dataObjects.render.bufferBuilding.IndexBufferBuilder;
@@ -47,17 +46,11 @@ public class BlazeVertexBufferWrapper implements IDhApiVertexBufferWrapper
 	
 	private static final AtomicInteger BUFFER_COUNT_REF = new AtomicInteger(0);
 	
-	/** so drawing never re-points a texel buffer */
-	public static final boolean USE_RECORD_TEXTURES = (MC_RENDER.getMcRenderingApi() == EDhApiRenderingApi.OPEN_GL);
-	/** the same as DH_QUAD_RECORD_TEXTURE_WIDTH in terrain_decode.glsl */
-	private static final int RECORD_TEXTURE_WIDTH = 1024;
-	
 	
 	public final String name;
 	public String getName() { return this.name; }
 	
-	public GpuBuffer vertexGpuBuffer = null;
-	/** used instead of vertexGpuBuffer when {@link #USE_RECORD_TEXTURES} */
+	/** holds the quad records */
 	public BlazeTextureWrapper recordTexture = null;
 	
 	public int vertexCount = -1;
@@ -127,8 +120,6 @@ public class BlazeVertexBufferWrapper implements IDhApiVertexBufferWrapper
 	@Override
 	public void uploadVertexBuffer(ByteBuffer vertexBuffer, int vertexCount)
 	{
-		int oldVertexCount = this.vertexCount;
-		
 		this.vertexCount = vertexCount;
 		// 4 vertices per face, but 6 indices (IE 2 triangles) per face, aka need to multiply by 1.5
 		this.indexCount = (int)(vertexCount * 1.5);
@@ -136,41 +127,6 @@ public class BlazeVertexBufferWrapper implements IDhApiVertexBufferWrapper
 		
 		
 		
-		if (USE_RECORD_TEXTURES)
-		{
-			this.uploadRecordTexture(vertexBuffer);
-			return;
-		}
-		
-		if (this.vertexGpuBuffer == null
-			// recreating if the size changes is always necessary (even if we only need a smaller amount)
-			// due to a bug on Mac where it will attempt to render anything allocated in the buffer
-			|| oldVertexCount != vertexCount)
-		{
-			if (this.vertexGpuBuffer == null)
-			{
-				BUFFER_COUNT_REF.incrementAndGet();
-				//LOGGER.info("Create, count: ["+BUFFER_COUNT_REF.get()+"]");
-			}
-			
-			if (this.vertexGpuBuffer != null)
-			{
-				this.vertexGpuBuffer.close();
-			}
-			
-			int usage = GpuBuffer.USAGE_COPY_DST
-				// quad records are read as a texel buffer
-				| GpuBuffer.USAGE_UNIFORM_TEXEL_BUFFER;
-			int byteSize = (vertexBuffer.limit() - vertexBuffer.position());
-			this.vertexGpuBuffer = GPU_DEVICE.createBuffer(this::getName, usage, byteSize);
-			
-			GpuBufferSlice bufferSlice = new GpuBufferSlice(this.vertexGpuBuffer, /*offset*/0, byteSize);
-			COMMAND_ENCODER.writeToBuffer(bufferSlice, vertexBuffer);
-		}
-	}
-	/** rows of RECORD_TEXTURE_WIDTH texels */
-	private void uploadRecordTexture(ByteBuffer vertexBuffer)
-	{
 		if (this.recordTexture == null)
 		{
 			this.recordTexture = BlazeTextureWrapper.createQuadRecords(this.name);
@@ -182,21 +138,21 @@ public class BlazeVertexBufferWrapper implements IDhApiVertexBufferWrapper
 		int texelByteSize = this.recordTexture.textureFormat.blockSize();
 		#endif
 		int texelCount = (vertexBuffer.limit() - vertexBuffer.position()) / texelByteSize;
-		int fullRowCount = texelCount / RECORD_TEXTURE_WIDTH;
-		int lastRowTexelCount = texelCount % RECORD_TEXTURE_WIDTH;
+		int fullRowCount = texelCount / LodQuadBuilder.RECORD_TEXTURE_WIDTH;
+		int lastRowTexelCount = texelCount % LodQuadBuilder.RECORD_TEXTURE_WIDTH;
 		
-		int width = Math.min(texelCount, RECORD_TEXTURE_WIDTH);
+		int width = Math.min(texelCount, LodQuadBuilder.RECORD_TEXTURE_WIDTH);
 		int height = fullRowCount + ((lastRowTexelCount != 0) ? 1 : 0);
 		this.recordTexture.tryCreateOrResize(width, height);
 		
 		if (fullRowCount != 0)
 		{
-			this.recordTexture.writeToTexture(vertexBuffer, /*destinationX*/ 0, /*destinationY*/ 0, /*mipLevel*/ 0, RECORD_TEXTURE_WIDTH, fullRowCount);
+			this.recordTexture.writeToTexture(vertexBuffer, /*destinationX*/ 0, /*destinationY*/ 0, /*mipLevel*/ 0, LodQuadBuilder.RECORD_TEXTURE_WIDTH, fullRowCount);
 		}
 		
 		if (lastRowTexelCount != 0)
 		{
-			int lastRowStart = vertexBuffer.position() + (fullRowCount * RECORD_TEXTURE_WIDTH * texelByteSize);
+			int lastRowStart = vertexBuffer.position() + (fullRowCount * LodQuadBuilder.RECORD_TEXTURE_WIDTH * texelByteSize);
 			ByteBuffer lastRow = vertexBuffer.slice(lastRowStart, lastRowTexelCount * texelByteSize);
 			this.recordTexture.writeToTexture(lastRow, /*destinationX*/ 0, fullRowCount, /*mipLevel*/ 0, lastRowTexelCount, /*height*/ 1);
 		}
@@ -254,12 +210,6 @@ public class BlazeVertexBufferWrapper implements IDhApiVertexBufferWrapper
 	@Override
 	public void close()
 	{
-		if (this.vertexGpuBuffer != null)
-		{
-			BUFFER_COUNT_REF.decrementAndGet();
-			this.vertexGpuBuffer.close();
-		}
-		
 		if (this.indexGpuBuffer != null)
 		{
 			BUFFER_COUNT_REF.decrementAndGet();

@@ -127,15 +127,7 @@ public class BlazeDhTerrainRenderer implements IDhApiTerrainRenderer
 			
 			pipelineBuilder.withSampler("uLightMap");
 			pipelineBuilder.withSampler("uBlockAtlas");
-			if (BlazeVertexBufferWrapper.USE_RECORD_TEXTURES)
-			{
-				pipelineBuilder.withSampler("uQuadRecords");
-				pipelineBuilder.withShaderDefine("DH_QUAD_RECORD_TEXTURE");
-			}
-			else
-			{
-				pipelineBuilder.withTexelBuffer("uQuadRecords");
-			}
+			pipelineBuilder.withSampler("uQuadRecords");
 			pipelineBuilder.withTexelBuffer("uModelQuadTable");
 
 			#if MC_VER <= MC_26_1_2
@@ -392,20 +384,9 @@ public class BlazeDhTerrainRenderer implements IDhApiTerrainRenderer
 							}
 							
 							renderPassWrapper.setIndexBuffer(bufferWrapper.getIndexGpuBuffer());
+							renderPassWrapper.bindTexture("uQuadRecords", bufferWrapper.recordTexture);
 							
-							boolean recordsClosed;
-							if (BlazeVertexBufferWrapper.USE_RECORD_TEXTURES)
-							{
-								renderPassWrapper.bindTexture("uQuadRecords", bufferWrapper.recordTexture);
-								recordsClosed = bufferWrapper.recordTexture.getTexture().isClosed();
-							}
-							else
-							{
-								renderPassWrapper.setTexelBuffer("uQuadRecords", bufferWrapper.vertexGpuBuffer);
-								recordsClosed = bufferWrapper.vertexGpuBuffer.isClosed();
-							}
-							
-							if (!recordsClosed)
+							if (!bufferWrapper.recordTexture.getTexture().isClosed())
 							{
 								renderPassWrapper.drawIndexed(bufferWrapper.indexCount);
 							}
