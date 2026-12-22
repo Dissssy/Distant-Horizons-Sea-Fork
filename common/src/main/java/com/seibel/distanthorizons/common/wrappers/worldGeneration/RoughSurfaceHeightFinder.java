@@ -70,7 +70,8 @@ public final class RoughSurfaceHeightFinder
 	private static final double VALIDATION_MAX_DEVIATING_PERCENT = 0.2;
 	
 	
-	private final int minHeight;
+	
+	private final int minHeightInclusive;
 	/** the highest position that will be sampled */
 	private final int topSampleY;
 	
@@ -85,15 +86,11 @@ public final class RoughSurfaceHeightFinder
 	//=============//
 	//region
 	
-	/**
-	 * @param minHeight inclusive block position
-	 * @param maxHeight exclusive block position
-	 */
-	public RoughSurfaceHeightFinder(RandomState randomState, int minHeight, int maxHeight)
+	public RoughSurfaceHeightFinder(RandomState randomState, int minHeightInclusive, int maxHeightExclusive)
 	{
-		this.minHeight = minHeight;
+		this.minHeightInclusive = minHeightInclusive;
 		// keep samples aligned to MC's noise cells
-		this.topSampleY = Math.max(minHeight, Math.floorDiv(maxHeight, MIN_STEP) * MIN_STEP - MIN_STEP);
+		this.topSampleY = Math.max(minHeightInclusive, Math.floorDiv(maxHeightExclusive, MIN_STEP) * MIN_STEP - MIN_STEP);
 		
 		DensityFunction finalDensity = randomState.router.finalDensity();
 		RoughSurfaceDensitySampler finalSampler = new RoughSurfaceDensitySampler(randomState, finalDensity);
@@ -198,8 +195,8 @@ public final class RoughSurfaceHeightFinder
 					
 					int cavelessHeight = this.findSurfaceHeight(cavelessSampler, true, blockX, blockZ);
 					int finalHeight = this.findSurfaceHeight(finalSampler, false, blockX, blockZ);
-					if (cavelessHeight == this.minHeight 
-						&& finalHeight == this.minHeight)
+					if (cavelessHeight == this.minHeightInclusive 
+						&& finalHeight == this.minHeightInclusive)
 					{
 						// empty columns don't tell us anything
 						continue;
@@ -266,10 +263,10 @@ public final class RoughSurfaceHeightFinder
 		
 		
 		// march down until we hit something solid
-		while (airY > this.minHeight)
+		while (airY > this.minHeightInclusive)
 		{
 			int step = isCavelessDensity ? getStep(airDensity) : MIN_STEP;
-			int y = Math.max(this.minHeight, airY - step);
+			int y = Math.max(this.minHeightInclusive, airY - step);
 			float density = sampler.sampleValue(blockX, y, blockZ);
 			if (density <= 0)
 			{
@@ -320,7 +317,7 @@ public final class RoughSurfaceHeightFinder
 			return y + Math.min(solidBlockCount, cellHeight);
 		}
 		
-		return this.minHeight;
+		return this.minHeightInclusive;
 	}
 	
 	/** @param airDensity should be zero or negative */
