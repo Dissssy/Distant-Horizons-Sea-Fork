@@ -416,6 +416,9 @@ public class WorldGenerationQueue implements IFullDataSourceRetrievalQueue, IDeb
 				{
 					fullDataSource.recordLastSeen();
 					
+					// generators other than vanilla chunks (like DH's rough surface generator) skip createFromChunk
+					LodDataBuilder.applyWaterExclusion(fullDataSource, this.level.getLevelWrapper());
+					
 					LodUtil.assertTrue(taskRemoved, "Unable to find in progress generator task with position ["+DhSectionPos.toString(taskPos)+"]");
 					
 					worldGenTask.future.complete(DataSourceRetrievalResult.CreateSuccess(taskPos, fullDataSource));
