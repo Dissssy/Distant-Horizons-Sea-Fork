@@ -78,6 +78,7 @@ public class LodRenderer implements IDebugRenderable
 	public static final LodRenderer INSTANCE = new LodRenderer();
 	
 	private static final DhApiBeforeGenericObjectRenderEvent.EventParam GENERIC_OBJ_RENDER_EVENT_PARAM = new DhApiBeforeGenericObjectRenderEvent.EventParam();
+	private static final DhApiAfterOpaqueRenderEvent.EventParam AFTER_OPAQUE_EVENT_PARAM = new DhApiAfterOpaqueRenderEvent.EventParam();
 	
 	private static final HashMap<AbstractDhApiRenderDefinition, DhBlockTextureAtlasUploadHandler> TEXTURE_UPLOAD_HANDLER_BY_RENDER_DEF = new HashMap<>(); 
 	private static final HashMap<AbstractDhApiRenderDefinition, DhModelQuadTableUploadHandler> MODEL_TABLE_UPLOAD_HANDLER_BY_RENDER_DEF = new HashMap<>();
@@ -308,6 +309,17 @@ public class LodRenderer implements IDebugRenderable
 					profiler.popPush("Custom Objects");
 					this.renderGenericObjects(renderParams, genericRegister, genericRenderer, false);
 				}
+				
+				// API rendering between the opaque and transparent/fog passes
+				profiler.popPush("API after opaque");
+				AFTER_OPAQUE_EVENT_PARAM.update(
+					renderParams.apiCopy,
+					fogRenderEventParam.getOriginalFogRenderParam(), renderFog,
+					Config.Client.Advanced.Graphics.Quality.lodChunkRenderDistanceRadius.get() * LodUtil.CHUNK_WIDTH,
+					DhApiRenderProxy.activeOpenGlDhFramebufferId,
+					DhApiRenderProxy.activeOpenGlDhColorTextureId,
+					DhApiRenderProxy.activeOpenGlDhDepthTextureId);
+				ApiEventInjector.INSTANCE.fireAllEvents(DhApiAfterOpaqueRenderEvent.class, AFTER_OPAQUE_EVENT_PARAM);
 				
 				// combined pass transparent rendering
 				if (!deferTransparentRendering

@@ -740,6 +740,14 @@
     "Lossy World Compression",
   "distanthorizons.config.common.lodBuilding.worldCompression.@tooltip":
     "How should block data be compressed when creating LOD data? \nThis setting will only affect new or updated LOD data, \nany data already generated when this setting is changed will be \nunaffected until it is modified or re-loaded. \n\nMost Accurate: Merge Same Blocks \nHighest Compression: Visually Equal",
+  "distanthorizons.config.common.lodBuilding.excludeWater":
+    "Exclude Water",
+  "distanthorizons.config.common.lodBuilding.excludeWater.@tooltip":
+    "If true water is left out of new LOD data, \nso LODs show the ground under it. \nWaterlogged blocks lose their water, \nalways-wet blocks like kelp become air. \n\nApplies on the server and the client. \nDelete existing LOD data to rebuild it.",
+  "distanthorizons.config.common.lodBuilding.excludeWaterMaxY":
+    "Exclude Water Max Y",
+  "distanthorizons.config.common.lodBuilding.excludeWaterMaxY.@tooltip":
+    "When Exclude Water is on, only water at or below \nthis block Y is left out of LODs.",
   "distanthorizons.config.common.lodBuilding.databaseSyncMode":
     "Database Sync Mode",
   "distanthorizons.config.common.lodBuilding.databaseSyncMode.@tooltip":

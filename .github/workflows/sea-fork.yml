@@ -1,0 +1,43 @@
+# Builds the sea fork for NeoForge 1.21.1.
+# Pull requests and pushes to main: build only.
+# A "sea-*" tag: build and publish a GitHub release with the mod and API jars.
+name: Sea fork build
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+    tags: ['sea-*']
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '25'
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Build
+        run: ./gradlew neoforge:assemble api:build -PmcVer=1.21.1 --console=plain
+      - name: Collect jars
+        run: |
+          mkdir dist
+          cp neoforge/build/libs/DistantHorizons-neoforge-*-1.21.1.jar dist/
+          cp coreSubProjects/api/build/libs/DistantHorizonsApi-*.jar dist/
+          rm -f dist/*-dev.jar dist/*-all.jar dist/*-sources.jar
+          ls -l dist
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sea-fork-jars
+          path: dist/
+          retention-days: 7
+      - name: Release
+        if: startsWith(github.ref, 'refs/tags/sea-')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" dist/* --title "$GITHUB_REF_NAME" --notes "Distant Horizons sea fork, NeoForge 1.21.1. Source: this tag."

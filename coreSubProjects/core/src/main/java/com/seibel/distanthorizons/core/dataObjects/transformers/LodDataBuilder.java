@@ -130,6 +130,9 @@ public class LodDataBuilder
 			int inclusiveMinBuildHeight = chunkWrapper.getInclusiveMinBuildHeight();
 			int dataCapacity = chunkWrapper.getHeight() / 4;
 			
+			boolean excludeWater = Config.Common.LodBuilding.excludeWater.get();
+			int excludeWaterMaxY = Config.Common.LodBuilding.excludeWaterMaxY.get();
+			
 			for (int relBlockX = 0; relBlockX < LodUtil.CHUNK_WIDTH; relBlockX++)
 			{
 				for (int relBlockZ = 0; relBlockZ < LodUtil.CHUNK_WIDTH; relBlockZ++)
@@ -192,6 +195,10 @@ public class LodDataBuilder
 					{
 						IBiomeWrapper newBiome = chunkWrapper.getBiome(relBlockX, y, relBlockZ);
 						IBlockStateWrapper newBlockState = previousBlockState = chunkWrapper.getBlockState(relBlockX, y, relBlockZ, mcBlockPos, previousBlockState);
+						if (excludeWater && y <= excludeWaterMaxY)
+						{
+							newBlockState = newBlockState.getWithoutWater(levelWrapper);
+						}
 						byte newBlockLight = (byte) chunkWrapper.getDhBlockLight(relBlockX, y + 1, relBlockZ);
 						byte newSkyLight = (byte) chunkWrapper.getDhSkyLight(relBlockX, y + 1, relBlockZ);
 						

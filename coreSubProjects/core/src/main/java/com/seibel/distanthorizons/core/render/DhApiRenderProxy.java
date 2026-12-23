@@ -246,6 +246,16 @@ public class DhApiRenderProxy implements IDhApiRenderProxy
 	//=================//
 	//region
 	
+	public static int activeOpenGlDhFramebufferId = -1;
+	@Override
+	public DhApiResult<Integer> getDhFramebufferGlId()
+	{
+		int activeFramebuffer = activeOpenGlDhFramebufferId;
+		return (activeFramebuffer == -1)
+			? DhApiResult.createFail("DH's framebuffer hasn't been created and/or bound yet.", -1)
+			: DhApiResult.createSuccess(activeFramebuffer);
+	}
+	
 	public static int activeOpenGlDhDepthTextureId = -1;
 	@Override
 	public DhApiResult<Integer> getDhDepthTextureGlId()

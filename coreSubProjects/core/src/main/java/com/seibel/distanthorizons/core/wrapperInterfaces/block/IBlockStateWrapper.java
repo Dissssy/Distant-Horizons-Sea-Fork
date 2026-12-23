@@ -26,6 +26,7 @@ import com.seibel.distanthorizons.api.methods.events.abstractEvents.DhApiBlockMo
 import com.seibel.distanthorizons.api.methods.events.abstractEvents.DhApiBlockTextureOverrideEvent;
 import com.seibel.distanthorizons.core.enums.EDhDirection;
 import com.seibel.distanthorizons.core.util.LodUtil;
+import com.seibel.distanthorizons.core.wrapperInterfaces.world.ILevelWrapper;
 import org.jetbrains.annotations.Nullable;
 
 import java.awt.*;
@@ -85,6 +86,12 @@ public interface IBlockStateWrapper extends IDhApiBlockStateWrapper
 	
 	/** Blocks with water in them that aren't fluid blocks (a waterlogged slab) */
 	boolean isWaterlogged();
+	/**
+	 * This block with its water taken out:
+	 * {@link #isAir() air} for water and for blocks that are always wet (kelp, seagrass, bubble columns),
+	 * the dry state for waterlogged blocks, and this block for everything else.
+	 */
+	IBlockStateWrapper getWithoutWater(ILevelWrapper levelWrapper);
 	
 	/** Blocks that lie along an axis, like logs */
 	boolean isRotatedPillar();

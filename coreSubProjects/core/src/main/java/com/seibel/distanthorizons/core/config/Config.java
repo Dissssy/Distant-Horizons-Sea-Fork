@@ -33,11 +33,9 @@ import com.seibel.distanthorizons.core.dependencyInjection.SingletonInjector;
 import com.seibel.distanthorizons.core.logging.DhLoggerBuilder;
 import com.seibel.distanthorizons.core.pos.DhSectionPos;
 import com.seibel.distanthorizons.core.wrapperInterfaces.minecraft.IMinecraftClientWrapper;
-import com.seibel.distanthorizons.core.wrapperInterfaces.minecraft.IMinecraftSharedWrapper;
 import com.seibel.distanthorizons.coreapi.ModInfo;
 import com.seibel.distanthorizons.core.logging.DhLogger;
 
-import java.io.File;
 import java.util.*;
 import java.util.List;
 
@@ -1033,8 +1031,9 @@ public class Config
 			{
 				public static ConfigUIComment autoUpdaterHeader = new ConfigUIComment.Builder().setParentConfigClass(AutoUpdater.class).build();
 				
+				// off in the sea fork: updating would replace the fork with upstream DH
 				public static ConfigEntry<Boolean> enableAutoUpdater = new ConfigEntry.Builder<Boolean>()
-					.set(!isRunningInDevEnvironment())
+					.set(false)
 					.comment(""
 						+ "Automatically check for updates on game launch? \n"
 						+ "")
@@ -1736,6 +1735,28 @@ public class Config
 					+ "")
 				.build();
 			
+			public static ConfigEntry<Boolean> excludeWater = new ConfigEntry.Builder<Boolean>()
+				.set(false)
+				.comment(""
+					+ "If true water is left out of LOD data when it is built, \n"
+					+ "so LODs show the ground under it. \n"
+					+ "Water blocks become air and waterlogged blocks lose their water \n"
+					+ "(blocks that are always wet, like kelp and seagrass, become air). \n"
+					+ "\n"
+					+ "Applies on both the server and the client, before LODs are saved or sent. \n"
+					+ "Only affects new or updated LOD data, \n"
+					+ "delete existing LOD data to rebuild it. \n"
+					+ "")
+				.build();
+			
+			public static ConfigEntry<Integer> excludeWaterMaxY = new ConfigEntry.Builder<Integer>()
+				.setMinDefaultMax(Integer.MIN_VALUE, Integer.MAX_VALUE, Integer.MAX_VALUE)
+				.comment(""
+					+ "When excludeWater is true, only water at or below this block Y is left out. \n"
+					+ "Water above it, like lakes and rivers above sea level, stays in the LODs. \n"
+					+ "")
+				.build();
+			
 			public static ConfigEntry<EDhApiDatabaseSyncMode> databaseSyncMode = new ConfigEntry.Builder<EDhApiDatabaseSyncMode>()
 				.set(EDhApiDatabaseSyncMode.NORMAL)
 				.comment(""
@@ -2203,30 +2224,5 @@ public class Config
 		}
 	}
 	
-	/** Guesses whether a dev environment is used based on the current folder path */
-	private static boolean isRunningInDevEnvironment()
-	{
-		IMinecraftSharedWrapper mcShared = SingletonInjector.INSTANCE.get(IMinecraftSharedWrapper.class);
-		File installFolder = mcShared.getInstallationDirectory();
-		File installParentFolder = installFolder.getParentFile();
-		
-		// new merged DH format "run/client" or "run/server"
-		if (installParentFolder != null && installParentFolder.getName().equals("run"))
-		{
-			if (installFolder.getName().equals("client")
-				|| installFolder.getName().equals("server"))
-			{
-				return true;
-			}
-		}
-		
-		// old DH format "run/"
-		if (installFolder.getName().equals("run"))
-		{
-			return true;
-		}
-		
-		return false;
-	}
 	
 }

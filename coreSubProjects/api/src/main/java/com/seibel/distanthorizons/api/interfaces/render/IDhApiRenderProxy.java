@@ -187,6 +187,16 @@ public interface IDhApiRenderProxy
 	//=================//
 	//region
 	
+	/**
+	 * Returns the OpenGL name of the framebuffer Distant Horizons draws its LODs into. <br>
+	 * Will return {@link DhApiResult#success} = false and {@link DhApiResult#payload} = -1 if the framebuffer hasn't been bound yet
+	 * or a rendering API other than {@link EDhApiRenderingEngine#OPEN_GL} is in use.
+	 *
+	 * @see IDhApiRenderProxy#getRenderingEngine()
+	 * @since API 7.4.0
+	 */
+	DhApiResult<Integer> getDhFramebufferGlId();
+	
 	/** @deprecated in favor of {@link IDhApiRenderProxy#getDhDepthTextureGlId} */
 	@Deprecated // don't remove, this method is needed by Iris
 	default DhApiResult<Integer> getDhDepthTextureId() { return this.getDhDepthTextureGlId(); }

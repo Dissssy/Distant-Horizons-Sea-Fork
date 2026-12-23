@@ -19,6 +19,7 @@
 
 package com.seibel.distanthorizons.api.interfaces.config;
 
+import com.seibel.distanthorizons.api.interfaces.config.both.IDhApiLodBuildingConfig;
 import com.seibel.distanthorizons.api.interfaces.config.both.IDhApiWorldGenerationConfig;
 import com.seibel.distanthorizons.api.interfaces.config.client.*;
 
@@ -34,6 +35,8 @@ public interface IDhApiConfig
 {
 	IDhApiGraphicsConfig graphics();
 	IDhApiWorldGenerationConfig worldGenerator();
+	/** @since API 7.4.0 */
+	IDhApiLodBuildingConfig lodBuilding();
 	IDhApiMultiplayerConfig multiplayer();
 	IDhApiMultiThreadingConfig multiThreading();
 	// note: DON'T add the Auto Updater to this API. We only want the user's to have the ability to control when things are downloaded to their machines.
