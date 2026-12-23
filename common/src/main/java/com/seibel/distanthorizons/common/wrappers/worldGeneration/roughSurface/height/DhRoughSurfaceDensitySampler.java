@@ -16,7 +16,7 @@
  *    You should have received a copy of the GNU Lesser General Public License
  *    along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
-package com.seibel.distanthorizons.common.wrappers.worldGeneration.roughSurface;
+package com.seibel.distanthorizons.common.wrappers.worldGeneration.roughSurface.height;
 
 #if MC_VER <= MC_1_18_2
 

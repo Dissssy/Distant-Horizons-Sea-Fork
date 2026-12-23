@@ -1,4 +1,4 @@
-package com.seibel.distanthorizons.common.wrappers.worldGeneration.roughSurface;
+package com.seibel.distanthorizons.common.wrappers.worldGeneration.roughSurface.height;
 
 #if MC_VER <= MC_1_18_2
 
