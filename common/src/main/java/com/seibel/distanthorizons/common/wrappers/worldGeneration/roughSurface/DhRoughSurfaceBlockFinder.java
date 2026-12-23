@@ -1,4 +1,4 @@
-package com.seibel.distanthorizons.common.wrappers.worldGeneration;
+package com.seibel.distanthorizons.common.wrappers.worldGeneration.roughSurface;
 
 #if MC_VER <= MC_26_2_0
 
@@ -6,7 +6,7 @@ package com.seibel.distanthorizons.common.wrappers.worldGeneration;
  * this only works for MC 26.3 and newer
  * since it relies on MC's reworked material (surface) rules. 
  */
-public class RoughSurfaceBlockFinder { }
+public class DhRoughSurfaceBlockFinder { }
 
 #else
 
@@ -42,7 +42,7 @@ import net.minecraft.world.level.block.Blocks;
  * Runs MC's surface rules for individual columns
  * so we can get the correct surface block without generating a chunk.
  */
-public final class RoughSurfaceBlockFinder
+public final class DhRoughSurfaceBlockFinder
 {
 	/** used when the ground isn't covered by water */
 	public static final int NO_WATER_HEIGHT = Integer.MIN_VALUE;
@@ -71,7 +71,7 @@ public final class RoughSurfaceBlockFinder
 	//=============//
 	//region
 	
-	public RoughSurfaceBlockFinder(RandomState randomState, NoiseBasedChunkGenerator generator, LevelHeightAccessor heightAccessor)
+	public DhRoughSurfaceBlockFinder(RandomState randomState, NoiseBasedChunkGenerator generator, LevelHeightAccessor heightAccessor)
 	{
 		NoiseGeneratorSettings settings = generator.generatorSettings().value();
 		
@@ -116,14 +116,14 @@ public final class RoughSurfaceBlockFinder
 		public BlockState blockState;
 		/** the position directly above the solid surface, may be lower than what was passed in */
 		public int surfaceHeight;
-		/** the position directly above the water or {@link RoughSurfaceBlockFinder#NO_WATER_HEIGHT} */
+		/** the position directly above the water or {@link DhRoughSurfaceBlockFinder#NO_WATER_HEIGHT} */
 		public int waterHeight;
 		
 		
 		
 		public Request()
 		{
-			RoughSurfaceBlockFinder finder = RoughSurfaceBlockFinder.this;
+			DhRoughSurfaceBlockFinder finder = DhRoughSurfaceBlockFinder.this;
 			
 			// only used to pre-calculate data for whole chunks, which we don't need
 			DensityVolume emptyVolume = new DensityVolume(1, 1, 1, 0, finder.minHeight, 0);
@@ -151,7 +151,7 @@ public final class RoughSurfaceBlockFinder
 		 * Populates this object's result variables. 
 		 * 
 		 * @param surfaceHeight the block position directly above the solid surface
-		 * @param waterHeight the block position directly above the water or {@link RoughSurfaceBlockFinder#NO_WATER_HEIGHT}
+		 * @param waterHeight the block position directly above the water or {@link DhRoughSurfaceBlockFinder#NO_WATER_HEIGHT}
 		 * @param gradientX the height difference between the +X and -X blocks
 		 * @param gradientZ the height difference between the +Z and -Z blocks
 		 */
@@ -161,7 +161,7 @@ public final class RoughSurfaceBlockFinder
 			int surfaceHeight, int waterHeight,
 			int gradientX, int gradientZ)
 		{
-			RoughSurfaceBlockFinder finder = RoughSurfaceBlockFinder.this;
+			DhRoughSurfaceBlockFinder finder = DhRoughSurfaceBlockFinder.this;
 			
 			this.biome = biome;
 			this.blockState = finder.defaultBlock;

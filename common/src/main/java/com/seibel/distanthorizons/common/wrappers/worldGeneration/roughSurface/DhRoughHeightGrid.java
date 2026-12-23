@@ -1,9 +1,9 @@
-package com.seibel.distanthorizons.common.wrappers.worldGeneration;
+package com.seibel.distanthorizons.common.wrappers.worldGeneration.roughSurface;
 
 #if MC_VER <= MC_26_2_0
 
 /** this only works for MC 26.3 and newer */
-public class RoughHeightGrid { }
+public class DhRoughHeightGrid { }
 
 #else
 
@@ -16,7 +16,7 @@ import net.minecraft.world.level.ChunkPos;
  * since structures need the height for thousands of columns. <br>
  * Not thread safe.
  */
-public final class RoughHeightGrid implements RoughWorldGenLevel.IHeightGetter
+public final class DhRoughHeightGrid implements RoughWorldGenLevel.IHeightGetter
 {
 	/** MC's terrain noise is also interpolated every 4 blocks, so this doesn't lose much detail */
 	private static final int SPACING = 4;
@@ -28,7 +28,7 @@ public final class RoughHeightGrid implements RoughWorldGenLevel.IHeightGetter
 	
 	
 	
-	public RoughHeightGrid(RoughWorldGenLevel.IHeightGetter parent, int levelMinHeight)
+	public DhRoughHeightGrid(RoughWorldGenLevel.IHeightGetter parent, int levelMinHeight)
 	{
 		this.parent = parent;
 		this.levelMinHeight = levelMinHeight;

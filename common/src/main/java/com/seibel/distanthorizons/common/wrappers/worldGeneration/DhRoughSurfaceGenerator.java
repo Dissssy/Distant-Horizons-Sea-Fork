@@ -18,6 +18,7 @@ import com.seibel.distanthorizons.api.objects.data.IDhApiFullDataSource;
 import com.seibel.distanthorizons.common.wrappers.block.BiomeWrapper;
 import com.seibel.distanthorizons.common.wrappers.block.BlockStateWrapper;
 import com.seibel.distanthorizons.common.wrappers.world.ServerLevelWrapper;
+import com.seibel.distanthorizons.common.wrappers.worldGeneration.roughSurface.*;
 import com.seibel.distanthorizons.core.config.Config;
 import com.seibel.distanthorizons.core.logging.DhLogger;
 import com.seibel.distanthorizons.core.logging.DhLoggerBuilder;
@@ -88,7 +89,7 @@ public class DhRoughSurfaceGenerator implements IRoughGenerator
 	private static final byte MAX_STRUCTURE_DETAIL_LEVEL = 2;
 	
 	/** 
-	 * Detail levels above this use {@link RoughTreeGenerator#getCanopy} 
+	 * Detail levels above this use {@link DhRoughTreeGenerator#getCanopy} 
 	 * instead of running MC's tree generation for every chunk. <br>
 	 * MC's tree generation is about 1ms per chunk, so using it for detail level 1 would make requests about 3x slower,
 	 * where re-using the canopy is almost free.
@@ -233,11 +234,11 @@ public class DhRoughSurfaceGenerator implements IRoughGenerator
 			int levelMinHeight = this.serverLevelWrapper.getMinHeight();
 			
 			#if MC_VER > MC_26_2_0
-			RoughSurfaceBlockFinder.Request surfaceBlockRequest = this.tryCreateSurfaceBlockRequest();
+			DhRoughSurfaceBlockFinder.Request surfaceBlockRequest = this.tryCreateSurfaceBlockRequest();
 			IBlockStateWrapper previousSurfaceBlock = null;
 			
-			List<RoughStructure> structures = this.getStructures(chunkPosMinX, chunkPosMinZ, width, detailLevel);
-			Long2ObjectOpenHashMap<RoughBlockColumn> treeColumns = this.generateTrees(
+			List<DhRoughStructure> structures = this.getStructures(chunkPosMinX, chunkPosMinZ, width, detailLevel);
+			Long2ObjectOpenHashMap<DhRoughBlockColumn> treeColumns = this.generateTrees(
 				chunkPosMinX, chunkPosMinZ, width, detailLevel, 
 				heightmap, biomeGetter, structures);
 			#endif
@@ -256,7 +257,7 @@ public class DhRoughSurfaceGenerator implements IRoughGenerator
 					#if MC_VER > MC_26_2_0
 					for (int i = 0; i < structures.size(); i++)
 					{
-						RoughBlockColumn structureColumn = structures.get(i).getColumn(blockX, blockZ);
+						DhRoughBlockColumn structureColumn = structures.get(i).getColumn(blockX, blockZ);
 						if (structureColumn != null)
 						{
 							surfaceHeight = structureColumn.terrainHeight - levelMinHeight;
@@ -296,13 +297,13 @@ public class DhRoughSurfaceGenerator implements IRoughGenerator
 							biomeHolder,
 							blockX, blockZ,
 							surfaceHeight + levelMinHeight,
-							(waterHeight != NO_WATER_HEIGHT) ? (waterHeight + levelMinHeight) : RoughSurfaceBlockFinder.NO_WATER_HEIGHT,
+							(waterHeight != NO_WATER_HEIGHT) ? (waterHeight + levelMinHeight) : DhRoughSurfaceBlockFinder.NO_WATER_HEIGHT,
 							getSurfaceGradient(heightmap, width, detailLevel, x, z, /*alongX*/ true),
 							getSurfaceGradient(heightmap, width, detailLevel, x, z, /*alongX*/ false));
 						
 						// the surface may have been lowered and/or covered with water
 						surfaceHeight = surfaceBlockRequest.surfaceHeight - levelMinHeight;
-						if (surfaceBlockRequest.waterHeight != RoughSurfaceBlockFinder.NO_WATER_HEIGHT)
+						if (surfaceBlockRequest.waterHeight != DhRoughSurfaceBlockFinder.NO_WATER_HEIGHT)
 						{
 							waterHeight = surfaceBlockRequest.waterHeight - levelMinHeight;
 						}
@@ -343,7 +344,7 @@ public class DhRoughSurfaceGenerator implements IRoughGenerator
 					#if MC_VER > MC_26_2_0
 					if (treeColumns != null)
 					{
-						RoughBlockColumn treeColumn = treeColumns.get(ChunkPos.pack(blockX, blockZ));
+						DhRoughBlockColumn treeColumn = treeColumns.get(ChunkPos.pack(blockX, blockZ));
 						if (treeColumn != null)
 						{
 							apiDataPoints = this.addBlocksToDataPoints(apiDataPoints, treeColumn, 0, waterHeight, biomeWrapper);
@@ -354,17 +355,17 @@ public class DhRoughSurfaceGenerator implements IRoughGenerator
 						&& !hasStructureBlocks(structures, blockX, blockZ)
 						&& (waterHeight == NO_WATER_HEIGHT || waterHeight - surfaceHeight <= MAX_CANOPY_WATER_DEPTH))
 					{
-						RoughBlockColumn treeColumn = this.getCanopyColumn(biomeHolder, blockX, blockZ);
+						DhRoughBlockColumn treeColumn = this.getCanopyColumn(biomeHolder, blockX, blockZ);
 						if (treeColumn != null)
 						{
-							int heightOffset = (surfaceHeight + levelMinHeight) - RoughTreeGenerator.Canopy.GROUND_HEIGHT;
+							int heightOffset = (surfaceHeight + levelMinHeight) - DhRoughTreeGenerator.Canopy.GROUND_HEIGHT;
 							apiDataPoints = this.addBlocksToDataPoints(apiDataPoints, treeColumn, heightOffset, waterHeight, biomeWrapper);
 						}
 					}
 					
 					for (int i = 0; i < structures.size(); i++)
 					{
-						RoughBlockColumn structureColumn = structures.get(i).getColumn(blockX, blockZ);
+						DhRoughBlockColumn structureColumn = structures.get(i).getColumn(blockX, blockZ);
 						if (structureColumn != null)
 						{
 							apiDataPoints = this.addBlocksToDataPoints(apiDataPoints, structureColumn, 0, waterHeight, biomeWrapper);
@@ -471,9 +472,9 @@ public class DhRoughSurfaceGenerator implements IRoughGenerator
 	
 	
 	#if MC_VER > MC_26_2_0
-	private List<RoughStructure> getStructures(int chunkPosMinX, int chunkPosMinZ, int width, byte detailLevel)
+	private List<DhRoughStructure> getStructures(int chunkPosMinX, int chunkPosMinZ, int width, byte detailLevel)
 	{
-		RoughStructureGenerator structureGenerator = this.genParams.structureGenerator;
+		DhRoughStructureGenerator structureGenerator = this.genParams.structureGenerator;
 		if (structureGenerator == null
 			|| detailLevel > MAX_STRUCTURE_DETAIL_LEVEL)
 		{
@@ -488,14 +489,14 @@ public class DhRoughSurfaceGenerator implements IRoughGenerator
 			minBlockX + blockWidth - 1, minBlockZ + blockWidth - 1);
 	}
 	
-	/** @return null if {@link RoughTreeGenerator#getCanopy} should be used instead */
+	/** @return null if {@link DhRoughTreeGenerator#getCanopy} should be used instead */
 	@Nullable
-	private Long2ObjectOpenHashMap<RoughBlockColumn> generateTrees(
+	private Long2ObjectOpenHashMap<DhRoughBlockColumn> generateTrees(
 		int chunkPosMinX, int chunkPosMinZ, int width, byte detailLevel,
-		LongArrayList heightmap, IBiomeGetter biomeGetter, List<RoughStructure> structures)
+		LongArrayList heightmap, IBiomeGetter biomeGetter, List<DhRoughStructure> structures)
 	{
-		RoughTreeGenerator treeGenerator = this.genParams.treeGenerator;
-		RoughSurfaceBlockFinder.Request groundRequest = this.tryCreateSurfaceBlockRequest();
+		DhRoughTreeGenerator treeGenerator = this.genParams.treeGenerator;
+		DhRoughSurfaceBlockFinder.Request groundRequest = this.tryCreateSurfaceBlockRequest();
 		if (treeGenerator == null
 			|| groundRequest == null
 			|| detailLevel > MAX_REAL_TREE_DETAIL_LEVEL)
@@ -511,7 +512,7 @@ public class DhRoughSurfaceGenerator implements IRoughGenerator
 		int seaLevel = this.genParams.chunkGenerator.getSeaLevel();
 		
 		// the heightmap doesn't include the trees just outside this LOD
-		RoughHeightGrid outsideHeightGrid = new RoughHeightGrid(this.genParams.heightFinder::findSurfaceHeight, levelMinHeight);
+		DhRoughHeightGrid outsideHeightGrid = new DhRoughHeightGrid(this.genParams.heightFinder::findSurfaceHeight, levelMinHeight);
 		RoughWorldGenLevel.IHeightGetter heightGetter = (blockX, blockZ) ->
 		{
 			int relativeX = blockX - minBlockX;
@@ -550,7 +551,7 @@ public class DhRoughSurfaceGenerator implements IRoughGenerator
 				groundRequest.findSurfaceBlock(
 					getBiomeAtBlockPos(biomeGetter, blockX, surfaceHeight, blockZ),
 					blockX, blockZ, surfaceHeight,
-					(surfaceHeight < seaLevel) ? seaLevel : RoughSurfaceBlockFinder.NO_WATER_HEIGHT,
+					(surfaceHeight < seaLevel) ? seaLevel : DhRoughSurfaceBlockFinder.NO_WATER_HEIGHT,
 					level.getTerrainHeight(blockX + 1, blockZ) - level.getTerrainHeight(blockX - 1, blockZ),
 					level.getTerrainHeight(blockX, blockZ + 1) - level.getTerrainHeight(blockX, blockZ - 1));
 				return groundRequest.blockState;
@@ -560,32 +561,32 @@ public class DhRoughSurfaceGenerator implements IRoughGenerator
 		treeGenerator.generateTrees(level,
 			chunkPosMinX - 1, chunkPosMinZ - 1,
 			chunkPosMinX + widthInChunks, chunkPosMinZ + widthInChunks);
-		return RoughBlockColumn.createColumns(level);
+		return DhRoughBlockColumn.createColumns(level);
 	}
 	
 	@Nullable
-	private RoughBlockColumn getCanopyColumn(Holder<Biome> biomeHolder, int blockX, int blockZ)
+	private DhRoughBlockColumn getCanopyColumn(Holder<Biome> biomeHolder, int blockX, int blockZ)
 	{
-		RoughTreeGenerator treeGenerator = this.genParams.treeGenerator;
+		DhRoughTreeGenerator treeGenerator = this.genParams.treeGenerator;
 		if (treeGenerator == null)
 		{
 			return null;
 		}
 		
-		RoughTreeGenerator.Canopy canopy = treeGenerator.getCanopy(biomeHolder, (biome, groundX, groundZ, surfaceHeight) ->
+		DhRoughTreeGenerator.Canopy canopy = treeGenerator.getCanopy(biomeHolder, (biome, groundX, groundZ, surfaceHeight) ->
 		{
 			// only called once per biome, so creating a new request each time isn't an issue
-			RoughSurfaceBlockFinder.Request groundRequest = this.tryCreateSurfaceBlockRequest();
+			DhRoughSurfaceBlockFinder.Request groundRequest = this.tryCreateSurfaceBlockRequest();
 			if (groundRequest == null)
 			{
 				return Blocks.GRASS_BLOCK.defaultBlockState();
 			}
-			groundRequest.findSurfaceBlock(biome, groundX, groundZ, surfaceHeight, RoughSurfaceBlockFinder.NO_WATER_HEIGHT, 0, 0);
+			groundRequest.findSurfaceBlock(biome, groundX, groundZ, surfaceHeight, DhRoughSurfaceBlockFinder.NO_WATER_HEIGHT, 0, 0);
 			return groundRequest.blockState;
 		});
 		return (canopy != null) ? canopy.getColumn(blockX, blockZ) : null;
 	}
-	private static boolean hasStructureBlocks(List<RoughStructure> structures, int blockX, int blockZ)
+	private static boolean hasStructureBlocks(List<DhRoughStructure> structures, int blockX, int blockZ)
 	{
 		for (int i = 0; i < structures.size(); i++)
 		{
@@ -612,7 +613,7 @@ public class DhRoughSurfaceGenerator implements IRoughGenerator
 	 * @return a new list, sorted bottom to top without any gaps
 	 */
 	private ArrayList<DhApiTerrainDataPoint> addBlocksToDataPoints(
-		ArrayList<DhApiTerrainDataPoint> terrainDataPoints, RoughBlockColumn blockColumn, int heightOffset,
+		ArrayList<DhApiTerrainDataPoint> terrainDataPoints, DhRoughBlockColumn blockColumn, int heightOffset,
 		int waterHeight, IBiomeWrapper biomeWrapper)
 	{
 		int levelMinHeight = this.serverLevelWrapper.getMinHeight();
@@ -866,9 +867,9 @@ public class DhRoughSurfaceGenerator implements IRoughGenerator
 	#if MC_VER > MC_26_2_0
 	/** @return null if this world doesn't use MC's surface rules */
 	@Nullable
-	private RoughSurfaceBlockFinder.Request tryCreateSurfaceBlockRequest()
+	private DhRoughSurfaceBlockFinder.Request tryCreateSurfaceBlockRequest()
 	{
-		RoughSurfaceBlockFinder surfaceBlockFinder = this.genParams.surfaceBlockFinder;
+		DhRoughSurfaceBlockFinder surfaceBlockFinder = this.genParams.surfaceBlockFinder;
 		if (surfaceBlockFinder == null)
 		{
 			return null;
@@ -1269,18 +1270,18 @@ public class DhRoughSurfaceGenerator implements IRoughGenerator
 		public int relativeSeaLevel;
 		public int relativeMaxHeight;
 		
-		private final RoughSurfaceHeightFinder heightFinder;
+		private final DhRoughSurfaceHeightFinder heightFinder;
 		
 		#if MC_VER > MC_26_2_0
 		/** null if this world doesn't use MC's surface rules */
 		@Nullable
-		private volatile RoughSurfaceBlockFinder surfaceBlockFinder = null;
+		private volatile DhRoughSurfaceBlockFinder surfaceBlockFinder = null;
 		/** null if this world doesn't have structures */
 		@Nullable
-		private RoughStructureGenerator structureGenerator = null;
+		private DhRoughStructureGenerator structureGenerator = null;
 		/** null if this world doesn't have trees */
 		@Nullable
-		private RoughTreeGenerator treeGenerator = null;
+		private DhRoughTreeGenerator treeGenerator = null;
 		#endif
 		
 		public boolean isSuperFlatWorld;
@@ -1319,7 +1320,7 @@ public class DhRoughSurfaceGenerator implements IRoughGenerator
 			// density setup //
 			//region
 			
-			this.heightFinder = new RoughSurfaceHeightFinder(
+			this.heightFinder = new DhRoughSurfaceHeightFinder(
 				this.serverLevel, this.randomState, 
 				serverLevelWrapper.getMinHeight(), serverLevelWrapper.getMaxHeight());
 			
@@ -1328,11 +1329,11 @@ public class DhRoughSurfaceGenerator implements IRoughGenerator
 			if (!this.isSuperFlatWorld
 				&& this.chunkGenerator instanceof NoiseBasedChunkGenerator noiseGenerator)
 			{
-				this.surfaceBlockFinder = new RoughSurfaceBlockFinder(this.randomState, noiseGenerator, this.serverLevel);
+				this.surfaceBlockFinder = new DhRoughSurfaceBlockFinder(this.randomState, noiseGenerator, this.serverLevel);
 				
 				try
 				{
-					this.treeGenerator = new RoughTreeGenerator(this.serverLevel, this.chunkGenerator);
+					this.treeGenerator = new DhRoughTreeGenerator(this.serverLevel, this.chunkGenerator);
 				}
 				catch (Exception e)
 				{
@@ -1341,7 +1342,7 @@ public class DhRoughSurfaceGenerator implements IRoughGenerator
 				
 				if (this.serverLevel.structureManager().shouldGenerateStructures())
 				{
-					this.structureGenerator = new RoughStructureGenerator(
+					this.structureGenerator = new DhRoughStructureGenerator(
 						this.serverLevel, this.chunkGenerator,
 						this.serverLevel.getChunkSource().getGeneratorState(), this.serverLevel.getStructureTemplateManager(),
 						this.heightFinder::findSurfaceHeight);

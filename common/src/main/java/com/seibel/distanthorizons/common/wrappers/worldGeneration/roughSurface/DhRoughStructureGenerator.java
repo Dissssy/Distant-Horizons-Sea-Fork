@@ -1,4 +1,4 @@
-package com.seibel.distanthorizons.common.wrappers.worldGeneration;
+package com.seibel.distanthorizons.common.wrappers.worldGeneration.roughSurface;
 
 #if MC_VER <= MC_26_2_0
 
@@ -53,7 +53,7 @@ import java.util.concurrent.locks.ReentrantLock;
  * This means structures should be in the same position as the real one, 
  * although small details may be different.
  */
-public final class RoughStructureGenerator
+public final class DhRoughStructureGenerator
 {
 	private static final DhLogger LOGGER = new DhLoggerBuilder()
 		.name("LOD World Gen - Rough Structures")
@@ -85,10 +85,10 @@ public final class RoughStructureGenerator
 	 * Structures generally cover multiple LODs, so they need to be re-used. 
 	 * Positions where nothing could generate are also stored since that's slow to check.
 	 */
-	private final Cache<StructureKey, RoughStructure> structureCache = CacheBuilder.newBuilder()
+	private final Cache<StructureKey, DhRoughStructure> structureCache = CacheBuilder.newBuilder()
 		.expireAfterAccess(2, TimeUnit.MINUTES)
 		.maximumWeight(1_000_000)
-		.weigher((StructureKey key, RoughStructure structure) -> structure.getBlockCount() + 100)
+		.weigher((StructureKey key, DhRoughStructure structure) -> structure.getBlockCount() + 100)
 		.build();
 	
 	/** used to prevent logging the same broken structure over and over */
@@ -101,7 +101,7 @@ public final class RoughStructureGenerator
 	//=============//
 	//region
 	
-	public RoughStructureGenerator(
+	public DhRoughStructureGenerator(
 		ServerLevel serverLevel, ChunkGenerator chunkGenerator, 
 		ChunkGeneratorStructureState structureState, StructureTemplateManager templateManager,
 		RoughWorldGenLevel.IHeightGetter heightGetter)
@@ -141,14 +141,14 @@ public final class RoughStructureGenerator
 	 * Finds every surface structure that may have blocks in the given area. 
 	 * All positions are inclusive.
 	 */
-	public List<RoughStructure> getStructures(int minBlockX, int minBlockZ, int maxBlockX, int maxBlockZ)
+	public List<DhRoughStructure> getStructures(int minBlockX, int minBlockZ, int maxBlockX, int maxBlockZ)
 	{
 		int minChunkX = (minBlockX >> 4) - MAX_STRUCTURE_CHUNK_RADIUS;
 		int minChunkZ = (minBlockZ >> 4) - MAX_STRUCTURE_CHUNK_RADIUS;
 		int maxChunkX = (maxBlockX >> 4) + MAX_STRUCTURE_CHUNK_RADIUS;
 		int maxChunkZ = (maxBlockZ >> 4) + MAX_STRUCTURE_CHUNK_RADIUS;
 		
-		List<RoughStructure> structures = new ArrayList<>();
+		List<DhRoughStructure> structures = new ArrayList<>();
 		for (Holder<StructureSet> set : this.surfaceStructureSets)
 		{
 			StructurePlacement placement = set.value().placement();
@@ -184,7 +184,7 @@ public final class RoughStructureGenerator
 		return structures;
 	}
 	private void tryAddStructure(
-		List<RoughStructure> structures, 
+		List<DhRoughStructure> structures, 
 		Holder<StructureSet> set, ChunkPos chunkPos,
 		int minBlockX, int minBlockZ, int maxBlockX, int maxBlockZ)
 	{
@@ -193,17 +193,17 @@ public final class RoughStructureGenerator
 			return;
 		}
 		
-		RoughStructure structure = this.getOrGenerate(set, chunkPos);
+		DhRoughStructure structure = this.getOrGenerate(set, chunkPos);
 		if (structure.intersects(minBlockX, minBlockZ, maxBlockX, maxBlockZ))
 		{
 			structures.add(structure);
 		}
 	}
 	
-	private RoughStructure getOrGenerate(Holder<StructureSet> set, ChunkPos chunkPos)
+	private DhRoughStructure getOrGenerate(Holder<StructureSet> set, ChunkPos chunkPos)
 	{
 		StructureKey key = new StructureKey(set.value(), chunkPos);
-		RoughStructure structure = this.structureCache.getIfPresent(key);
+		DhRoughStructure structure = this.structureCache.getIfPresent(key);
 		if (structure != null)
 		{
 			return structure;
@@ -218,14 +218,14 @@ public final class RoughStructureGenerator
 			{
 				try
 				{
-					RoughHeightGrid heightGrid = new RoughHeightGrid(this.heightGetter, this.serverLevel.getMinY());
+					DhRoughHeightGrid heightGrid = new DhRoughHeightGrid(this.heightGetter, this.serverLevel.getMinY());
 					StructureStart start = this.createStart(set.value(), chunkPos, heightGrid);
-					structure = (start != null) ? this.placeStructure(start, chunkPos, heightGrid) : RoughStructure.EMPTY;
+					structure = (start != null) ? this.placeStructure(start, chunkPos, heightGrid) : DhRoughStructure.EMPTY;
 				}
 				catch (Exception e)
 				{
 					this.logErrorOnce("structure set [" + set.getRegisteredName() + "]", e);
-					structure = RoughStructure.EMPTY;
+					structure = DhRoughStructure.EMPTY;
 				}
 				
 				this.structureCache.put(key, structure);
@@ -244,7 +244,7 @@ public final class RoughStructureGenerator
 	 * @return null if nothing can generate here 
 	 */
 	@Nullable
-	private StructureStart createStart(StructureSet set, ChunkPos chunkPos, RoughHeightGrid heightGrid)
+	private StructureStart createStart(StructureSet set, ChunkPos chunkPos, DhRoughHeightGrid heightGrid)
 	{
 		ChunkGenerator roughGenerator = new RoughHeightChunkGenerator(this.chunkGenerator, heightGrid);
 		Climate.Sampler climateSampler = this.structureState.randomState().createClimateSampler(SamplerContext.builder().enableCaches().build());
@@ -303,7 +303,7 @@ public final class RoughStructureGenerator
 		#endif
 	}
 	
-	private RoughStructure placeStructure(StructureStart start, ChunkPos chunkPos, RoughHeightGrid heightGrid)
+	private DhRoughStructure placeStructure(StructureStart start, ChunkPos chunkPos, DhRoughHeightGrid heightGrid)
 	{
 		List<StructurePiece> pieces = start.getPieces();
 		BoundingBox startBox = start.getBoundingBox();
@@ -315,7 +315,7 @@ public final class RoughStructureGenerator
 		WorldgenRandom random = new WorldgenRandom(new LegacyRandomSource(0L));
 		random.setLargeFeatureSeed(this.structureState.getLevelSeed(), chunkPos.x(), chunkPos.z());
 		
-		RoughStructure roughStructure = RoughStructure.createWithoutBlocks(start, placementBox);
+		DhRoughStructure roughStructure = DhRoughStructure.createWithoutBlocks(start, placementBox);
 		RoughWorldGenLevel level = new RoughWorldGenLevel(
 			this.serverLevel, this.chunkGenerator.getSeaLevel(),
 			(blockX, blockZ) -> roughStructure.getAdjustedTerrainHeight(blockX, blockZ, heightGrid.getHeight(blockX, blockZ)),

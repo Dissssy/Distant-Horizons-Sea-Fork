@@ -1,9 +1,9 @@
-package com.seibel.distanthorizons.common.wrappers.worldGeneration;
+package com.seibel.distanthorizons.common.wrappers.worldGeneration.roughSurface;
 
 #if MC_VER <= MC_26_2_0
 
 /** this only works for MC 26.3 and newer */
-public class RoughStructure { }
+public class DhRoughStructure { }
 
 #else
 
@@ -25,10 +25,10 @@ import java.util.List;
  * The blocks for a single structure (IE a whole village), stored by column.
  * Immutable once created, so it can be used by multiple threads.
  */
-public final class RoughStructure
+public final class DhRoughStructure
 {
 	/** used if a structure couldn't generate, IE it was in the wrong biome */
-	public static final RoughStructure EMPTY = new RoughStructure(null, new ArrayList<>());
+	public static final DhRoughStructure EMPTY = new DhRoughStructure(null, new ArrayList<>());
 	
 	/** how far outside a building the terrain is blended, measured in blocks */
 	public static final int TERRAIN_BLEND_RADIUS = 8;
@@ -39,7 +39,7 @@ public final class RoughStructure
 	private final BoundingBox boundingBox;
 	/** buildings that need flat ground */
 	private final List<FlatArea> flatAreas;
-	private final Long2ObjectOpenHashMap<RoughBlockColumn> columnByPos = new Long2ObjectOpenHashMap<>();
+	private final Long2ObjectOpenHashMap<DhRoughBlockColumn> columnByPos = new Long2ObjectOpenHashMap<>();
 	private int blockCount = 0;
 	
 	
@@ -49,14 +49,14 @@ public final class RoughStructure
 	//=============//
 	//region
 	
-	private RoughStructure(@Nullable BoundingBox boundingBox, List<FlatArea> flatAreas)
+	private DhRoughStructure(@Nullable BoundingBox boundingBox, List<FlatArea> flatAreas)
 	{
 		this.boundingBox = boundingBox;
 		this.flatAreas = flatAreas;
 	}
 	
 	/** @param boundingBox must contain every block the structure can place */
-	public static RoughStructure createWithoutBlocks(StructureStart start, BoundingBox boundingBox)
+	public static DhRoughStructure createWithoutBlocks(StructureStart start, BoundingBox boundingBox)
 	{
 		ArrayList<FlatArea> flatAreas = new ArrayList<>();
 		
@@ -80,14 +80,14 @@ public final class RoughStructure
 			}
 		}
 		
-		return new RoughStructure(boundingBox, flatAreas);
+		return new DhRoughStructure(boundingBox, flatAreas);
 	}
 	
 	/** should only be called once, before other threads can see this object */
 	public void setBlocks(RoughWorldGenLevel level)
 	{
-		this.columnByPos.putAll(RoughBlockColumn.createColumns(level));
-		for (RoughBlockColumn column : this.columnByPos.values())
+		this.columnByPos.putAll(DhRoughBlockColumn.createColumns(level));
+		for (DhRoughBlockColumn column : this.columnByPos.values())
 		{
 			this.blockCount += column.heights.length;
 		}
@@ -113,7 +113,7 @@ public final class RoughStructure
 	
 	/** @return null if this structure doesn't have any blocks in the given column */
 	@Nullable
-	public RoughBlockColumn getColumn(int blockX, int blockZ) { return this.columnByPos.get(ChunkPos.pack(blockX, blockZ)); }
+	public DhRoughBlockColumn getColumn(int blockX, int blockZ) { return this.columnByPos.get(ChunkPos.pack(blockX, blockZ)); }
 	
 	/** 
 	 * MC flattens the ground around some structures (IE villages) 

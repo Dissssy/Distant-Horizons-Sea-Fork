@@ -1,9 +1,9 @@
-package com.seibel.distanthorizons.common.wrappers.worldGeneration;
+package com.seibel.distanthorizons.common.wrappers.worldGeneration.roughSurface;
 
 #if MC_VER <= MC_26_2_0
 
 /** this only works for MC 26.3 and newer */
-public class RoughTreeGenerator { }
+public class DhRoughTreeGenerator { }
 
 #else
 
@@ -48,12 +48,12 @@ import java.util.concurrent.ConcurrentHashMap;
  * Generates trees and other large plants without needing chunks. <br><br>
  * 
  * Has two modes: <br>
- * - {@link RoughTreeGenerator#generateTrees}: runs MC's tree generation, 
+ * - {@link DhRoughTreeGenerator#generateTrees}: runs MC's tree generation, 
  *      which puts most trees where they should be but gets slow for large areas. <br>
- * - {@link RoughTreeGenerator#getCanopy}: re-uses a small area of trees for the whole biome,
+ * - {@link DhRoughTreeGenerator#getCanopy}: re-uses a small area of trees for the whole biome,
  *      which has the correct type and number of trees, but not in the correct position.
  */
-public final class RoughTreeGenerator
+public final class DhRoughTreeGenerator
 {
 	private static final DhLogger LOGGER = new DhLoggerBuilder()
 		.name("LOD World Gen - Rough Trees")
@@ -89,7 +89,7 @@ public final class RoughTreeGenerator
 	//=============//
 	//region
 	
-	public RoughTreeGenerator(ServerLevel serverLevel, ChunkGenerator chunkGenerator)
+	public DhRoughTreeGenerator(ServerLevel serverLevel, ChunkGenerator chunkGenerator)
 	{
 		this.serverLevel = serverLevel;
 		this.chunkGenerator = chunkGenerator;
@@ -306,7 +306,7 @@ public final class RoughTreeGenerator
 			}
 		}
 		
-		return new Canopy(RoughBlockColumn.createColumns(level));
+		return new Canopy(DhRoughBlockColumn.createColumns(level));
 	}
 	
 	//endregion
@@ -339,18 +339,18 @@ public final class RoughTreeGenerator
 		 */
 		public static final int GROUND_HEIGHT = 100;
 		
-		private final Long2ObjectOpenHashMap<RoughBlockColumn> columnByPos;
+		private final Long2ObjectOpenHashMap<DhRoughBlockColumn> columnByPos;
 		
 		
 		
-		private Canopy(Long2ObjectOpenHashMap<RoughBlockColumn> columnByPos) { this.columnByPos = columnByPos; }
+		private Canopy(Long2ObjectOpenHashMap<DhRoughBlockColumn> columnByPos) { this.columnByPos = columnByPos; }
 		
 		/** 
 		 * @return null if there aren't any trees in this column. 
 		 *         Heights are relative to {@link Canopy#GROUND_HEIGHT}.
 		 */
 		@Nullable
-		public RoughBlockColumn getColumn(int blockX, int blockZ)
+		public DhRoughBlockColumn getColumn(int blockX, int blockZ)
 		{
 			// offset each tile so there isn't an obvious grid
 			int tileX = Math.floorDiv(blockX, WIDTH);

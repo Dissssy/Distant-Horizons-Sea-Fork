@@ -1,4 +1,4 @@
-package com.seibel.distanthorizons.common.wrappers.worldGeneration;
+package com.seibel.distanthorizons.common.wrappers.worldGeneration.roughSurface;
 
 #if MC_VER <= MC_1_18_2
 
@@ -7,7 +7,7 @@ package com.seibel.distanthorizons.common.wrappers.worldGeneration;
  * since older versions don't have the necessary
  * "RandomState" and "DensityFunction" MC objects.
  */
-public class RoughSurfaceHeightFinder { }
+public class DhRoughSurfaceHeightFinder { }
 
 #else
 
@@ -59,7 +59,7 @@ import net.minecraft.core.registries.Registries;
  * doesn't create random holes in the surface.
  * If that isn't available the world's final density is used instead.
  */
-public final class RoughSurfaceHeightFinder
+public final class DhRoughSurfaceHeightFinder
 {
 	public static final DhLogger LOGGER = new DhLoggerBuilder()
 		.name("LOD World Gen - Rough Surface Height")
@@ -103,8 +103,8 @@ public final class RoughSurfaceHeightFinder
 	/** the highest position (inclusive) that will be sampled */
 	private final int topSampleY;
 	
-	private final RoughSurfaceDensitySampler densitySampler;
-	/** if false {@link RoughSurfaceHeightFinder#densitySampler} is using the world's final density */
+	private final DhRoughSurfaceDensitySampler densitySampler;
+	/** if false {@link DhRoughSurfaceHeightFinder#densitySampler} is using the world's final density */
 	public final boolean usingCavelessDensity;
 	
 	
@@ -114,7 +114,7 @@ public final class RoughSurfaceHeightFinder
 	//=============//
 	//region
 	
-	public RoughSurfaceHeightFinder(ServerLevel serverLevel, RandomState randomState, int minHeightInclusive, int maxHeightExclusive)
+	public DhRoughSurfaceHeightFinder(ServerLevel serverLevel, RandomState randomState, int minHeightInclusive, int maxHeightExclusive)
 	{
 		this.minHeightInclusive = minHeightInclusive;
 		// keep samples aligned to MC's noise cells
@@ -126,8 +126,8 @@ public final class RoughSurfaceHeightFinder
 		DensityFunction finalDensity = randomState.router.finalDensity();
 		#endif
 		
-		RoughSurfaceDensitySampler finalSampler = new RoughSurfaceDensitySampler(randomState, finalDensity);
-		RoughSurfaceDensitySampler cavelessSampler = this.tryCreateCavelessSampler(serverLevel, randomState, finalDensity, finalSampler);
+		DhRoughSurfaceDensitySampler finalSampler = new DhRoughSurfaceDensitySampler(randomState, finalDensity);
+		DhRoughSurfaceDensitySampler cavelessSampler = this.tryCreateCavelessSampler(serverLevel, randomState, finalDensity, finalSampler);
 		
 		this.usingCavelessDensity = (cavelessSampler != null);
 		this.densitySampler = this.usingCavelessDensity ? cavelessSampler : finalSampler;
@@ -135,15 +135,15 @@ public final class RoughSurfaceHeightFinder
 	
 	/** @return null if the world doesn't have a usable caveless density */
 	@Nullable
-	private RoughSurfaceDensitySampler tryCreateCavelessSampler(
+	private DhRoughSurfaceDensitySampler tryCreateCavelessSampler(
 		ServerLevel serverLevel, // MC 26.2 and older
 		RandomState randomState, DensityFunction finalDensity, // MC 26.3 and newer (pre-processor may be needed here in the future, but for now it's fine)
-		RoughSurfaceDensitySampler finalSampler)
+		DhRoughSurfaceDensitySampler finalSampler)
 	{
 		try
 		{
 			// multiple samplers may be returned depending on how MC's world gen handles things
-			Map<String, RoughSurfaceDensitySampler> candidateSamplerByName;
+			Map<String, DhRoughSurfaceDensitySampler> candidateSamplerByName;
 			#if MC_VER <= MC_26_2_0
 			candidateSamplerByName = createCavelessSamplerCandidates(serverLevel);
 			#else
@@ -158,7 +158,7 @@ public final class RoughSurfaceHeightFinder
 			
 			// find the first validation function that is close to the final's surface heights
 			int[] finalHeights = this.findValidationHeights(finalSampler, false);
-			for (Map.Entry<String, RoughSurfaceDensitySampler> entry : candidateSamplerByName.entrySet())
+			for (Map.Entry<String, DhRoughSurfaceDensitySampler> entry : candidateSamplerByName.entrySet())
 			{
 				int[] cavelessHeights = this.findValidationHeights(entry.getValue(), true);
 				if (this.heightsMatch(cavelessHeights, finalHeights))
@@ -303,14 +303,14 @@ public final class RoughSurfaceHeightFinder
 	#else
 	
 	/** @return a Map to match the other MC versions' signature */
-	private static Map<String, RoughSurfaceDensitySampler> createCavelessSamplerCandidates(RandomState randomState, DensityFunction finalDensity)
+	private static Map<String, DhRoughSurfaceDensitySampler> createCavelessSamplerCandidates(RandomState randomState, DensityFunction finalDensity)
 	{
-		Map<String, RoughSurfaceDensitySampler> samplerByName = new LinkedHashMap<>();
+		Map<String, DhRoughSurfaceDensitySampler> samplerByName = new LinkedHashMap<>();
 		
 		DensityFunction cavelessDensity = findCavelessDensity(finalDensity);
 		if (cavelessDensity != null)
 		{
-			samplerByName.put(CAVELESS_DENSITY_PATH_NAME, new RoughSurfaceDensitySampler(randomState, cavelessDensity));
+			samplerByName.put(CAVELESS_DENSITY_PATH_NAME, new DhRoughSurfaceDensitySampler(randomState, cavelessDensity));
 		}
 		
 		return samplerByName;
@@ -379,7 +379,7 @@ public final class RoughSurfaceHeightFinder
 	 * Samples a sparse grid of columns spread across the world, 
 	 * used to confirm a caveless density matches the world's final density. 
 	 */
-	private int[] findValidationHeights(RoughSurfaceDensitySampler sampler, boolean isCavelessDensity)
+	private int[] findValidationHeights(DhRoughSurfaceDensitySampler sampler, boolean isCavelessDensity)
 	{
 		int[] heights = new int[VALIDATION_DATAPOINT_COUNT * VALIDATION_DATAPOINT_COUNT];
 		
@@ -445,7 +445,7 @@ public final class RoughSurfaceHeightFinder
 	//==============//
 	//region
 	
-	/** must be called before {@link RoughSurfaceHeightFinder#findSurfaceHeight(int, int)} */
+	/** must be called before {@link DhRoughSurfaceHeightFinder#findSurfaceHeight(int, int)} */
 	public void createThreadLocal() { this.densitySampler.createThreadLocal(); }
 	public void removeThreadLocal() { this.densitySampler.removeThreadLocal(); }
 	
@@ -466,7 +466,7 @@ public final class RoughSurfaceHeightFinder
 	{ return this.findSurfaceHeight(this.densitySampler, this.usingCavelessDensity, blockX, blockZ); }
 	
 	private int findSurfaceHeight(
-		RoughSurfaceDensitySampler sampler, boolean isCavelessDensity, 
+		DhRoughSurfaceDensitySampler sampler, boolean isCavelessDensity, 
 		int blockX, int blockZ)
 	{
 		int airY = this.topSampleY;

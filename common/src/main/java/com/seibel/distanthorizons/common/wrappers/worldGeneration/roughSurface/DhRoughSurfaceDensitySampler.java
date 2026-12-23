@@ -16,12 +16,12 @@
  *    You should have received a copy of the GNU Lesser General Public License
  *    along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
-package com.seibel.distanthorizons.common.wrappers.worldGeneration;
+package com.seibel.distanthorizons.common.wrappers.worldGeneration.roughSurface;
 
 #if MC_VER <= MC_1_18_2
 
 /** this surface generator only works for MC 1.19.2 and newer */
-public class RoughSurfaceDensitySampler { }
+public class DhRoughSurfaceDensitySampler { }
 #else
 
 import com.seibel.distanthorizons.core.config.Config;
@@ -61,7 +61,7 @@ import java.util.HashMap;
 import java.util.Objects;
 #endif
 
-public final class RoughSurfaceDensitySampler
+public final class DhRoughSurfaceDensitySampler
 {
 	public static final DhLogger LOGGER = new DhLoggerBuilder()
 		.name("LOD World Gen - Rough Surface Sampler")
@@ -102,7 +102,7 @@ public final class RoughSurfaceDensitySampler
 	private final int cacheCount;
 	private final ThreadLocal<DhCacheContainer> cacheThreadLocal = new ThreadLocal<>();
 	
-	public RoughSurfaceDensitySampler(RandomState randomState, DensityFunction densityFunction)
+	public DhRoughSurfaceDensitySampler(RandomState randomState, DensityFunction densityFunction)
 	{
 		DhCacheRoot root = new DhCacheRoot(densityFunction);
 		this.densitySampler = randomState.getSampler(root);

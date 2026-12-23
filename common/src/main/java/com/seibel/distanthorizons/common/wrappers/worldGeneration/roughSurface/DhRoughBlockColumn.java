@@ -1,9 +1,9 @@
-package com.seibel.distanthorizons.common.wrappers.worldGeneration;
+package com.seibel.distanthorizons.common.wrappers.worldGeneration.roughSurface;
 
 #if MC_VER <= MC_26_2_0
 
 /** this only works for MC 26.3 and newer */
-public class RoughBlockColumn { }
+public class DhRoughBlockColumn { }
 
 #else
 
@@ -19,7 +19,7 @@ import net.minecraft.world.level.block.state.BlockState;
  * A single X/Z position's structure or tree blocks, sorted bottom to top. <br>
  * Doesn't include the terrain.
  */
-public final class RoughBlockColumn
+public final class DhRoughBlockColumn
 {
 	/** 
 	 * Blocks deeper than this aren't visible so they aren't stored. 
@@ -44,7 +44,7 @@ public final class RoughBlockColumn
 	//=============//
 	//region
 	
-	private RoughBlockColumn(int terrainHeight, int[] heights, BlockState[] blockStates)
+	private DhRoughBlockColumn(int terrainHeight, int[] heights, BlockState[] blockStates)
 	{
 		this.terrainHeight = terrainHeight;
 		this.heights = heights;
@@ -56,7 +56,7 @@ public final class RoughBlockColumn
 	 * 
 	 * @return keys are from {@link ChunkPos#pack(int, int)} using block positions
 	 */
-	public static Long2ObjectOpenHashMap<RoughBlockColumn> createColumns(RoughWorldGenLevel level)
+	public static Long2ObjectOpenHashMap<DhRoughBlockColumn> createColumns(RoughWorldGenLevel level)
 	{
 		// group by column
 		Long2ObjectOpenHashMap<LongArrayList> positionsByColumn = new Long2ObjectOpenHashMap<>();
@@ -86,7 +86,7 @@ public final class RoughBlockColumn
 		}
 		
 		// sort and compress
-		Long2ObjectOpenHashMap<RoughBlockColumn> columnByPos = new Long2ObjectOpenHashMap<>(positionsByColumn.size());
+		Long2ObjectOpenHashMap<DhRoughBlockColumn> columnByPos = new Long2ObjectOpenHashMap<>(positionsByColumn.size());
 		for (Long2ObjectMap.Entry<LongArrayList> entry : positionsByColumn.long2ObjectEntrySet())
 		{
 			LongArrayList positions = entry.getValue();
@@ -102,7 +102,7 @@ public final class RoughBlockColumn
 			}
 			
 			int terrainHeight = level.getTerrainHeight(ChunkPos.getX(entry.getLongKey()), ChunkPos.getZ(entry.getLongKey()));
-			columnByPos.put(entry.getLongKey(), new RoughBlockColumn(terrainHeight, heights, blockStates));
+			columnByPos.put(entry.getLongKey(), new DhRoughBlockColumn(terrainHeight, heights, blockStates));
 		}
 		return columnByPos;
 	}
