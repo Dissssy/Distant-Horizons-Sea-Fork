@@ -13,7 +13,6 @@
     "client": [
         "client.MixinActiveRenderInfo",
         "client.MixinEntityRenderer",
-        "client.MixinMinecraft",
         "client.MixinNetHandlerPlayClient",
         "client.MixinOptionsScreen",
         "client.MixinRenderGlobal"
