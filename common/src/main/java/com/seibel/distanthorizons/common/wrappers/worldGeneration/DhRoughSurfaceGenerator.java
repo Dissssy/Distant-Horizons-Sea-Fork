@@ -29,7 +29,6 @@ import com.seibel.distanthorizons.core.util.objects.pooling.PhantomArrayList.Pha
 import com.seibel.distanthorizons.core.wrapperInterfaces.block.IBlockStateWrapper;
 import com.seibel.distanthorizons.core.wrapperInterfaces.chunk.IChunkWrapper;
 import com.seibel.distanthorizons.core.wrapperInterfaces.world.IBiomeWrapper;
-import com.seibel.distanthorizons.core.wrapperInterfaces.world.ILevelWrapper;
 import com.seibel.distanthorizons.core.wrapperInterfaces.world.IServerLevelWrapper;
 import com.seibel.distanthorizons.core.wrapperInterfaces.worldGeneration.IRoughGenerator;
 import com.seibel.distanthorizons.coreapi.util.BitShiftUtil;
@@ -53,9 +52,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 
-#if MC_VER <= MC_26_2_0
-import net.minecraft.world.level.levelgen.DensityFunction;
-#else
+#if MC_VER > MC_26_2_0
 import com.seibel.distanthorizons.common.wrappers.worldGeneration.mimicObject.RoughWorldGenLevel;
 import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap;
 import net.minecraft.core.BlockPos;
@@ -78,20 +75,6 @@ public class DhRoughSurfaceGenerator implements IRoughGenerator
 	private final IServerLevelWrapper serverLevelWrapper;
 	
 	private static final PhantomArrayListPool ARRAY_LIST_POOL = new PhantomArrayListPool("TestWorldGen");
-	
-	/**
-	 * how far below the candidate height to check.
-	 * By default MC samples noise on a 4x8x4 grid (source: BuilderB0y),
-	 * so sampling 8 and 8x2 points down respectively should give us
-	 * a pretty good guess if the datapoint is a small floating island or not. <br><br>
-	 * 
-	 * Should be sorted smallest to largest.
-	 */
-	private static final int[] SANITY_CHECK_DEPTHS = { 4, 8, 16 };
-	private static final int[] SANITY_CHECK_HEIGHTS = { 4, 8, 16, 32 };
-	
-	/** when marching down the world, this is how many blocks we should step at a time */
-	private static final int MARCH_STEP = 8;
 	
 	private static final long NO_HEIGHT_GENERATED = Long.MIN_VALUE;
 	private static final int NO_WATER_HEIGHT = Integer.MIN_VALUE;
@@ -208,7 +191,7 @@ public class DhRoughSurfaceGenerator implements IRoughGenerator
 					int blockX = chunkPosMinX * 16 + (x * BitShiftUtil.powerOfTwo(detailLevel));
 					int blockZ = chunkPosMinZ * 16 + (z * BitShiftUtil.powerOfTwo(detailLevel));
 					
-					int maxHeight = findSurfaceHeight(this.genParams, this.serverLevelWrapper, blockX, blockZ);
+					int maxHeight = findSurfaceHeight(this.genParams, blockX, blockZ);
 					maxHeight -= this.serverLevelWrapper.getMinHeight(); // convert to level relative position
 					
 					heightmap.set(x + width * z, maxHeight);
@@ -1193,7 +1176,7 @@ public class DhRoughSurfaceGenerator implements IRoughGenerator
 	//=====================//
 	//region
 	
-	private static int findSurfaceHeight(GenParams genParams, ILevelWrapper levelWrapper, int blockX, int blockZ)
+	private static int findSurfaceHeight(GenParams genParams, int blockX, int blockZ)
 	{
 		// super flat generates differently and
 		// must be handled separately
@@ -1202,42 +1185,7 @@ public class DhRoughSurfaceGenerator implements IRoughGenerator
 			return findSuperFlatHeight(genParams, blockX, blockZ);
 		}
 		
-		
-		#if MC_VER > MC_26_2_0
 		return genParams.heightFinder.findSurfaceHeight(blockX, blockZ);
-		#else
-		
-		// stat notes:
-		// each are with 24 cores for DH
-		// 128 render distance
-		// terralith world
-		// MC 26.2
-		
-		
-		// 15.9 million // 37 sec
-		// this is the most accurate but also the slowest (especially for extended height worlds)
-		return findSurfaceHeightMarching(genParams, levelWrapper, blockX, blockZ);
-		
-		
-		//// 3.3 million // 23 sec
-		//// this is the fastest but most likely to have incorrect height if overhangs exist
-		//return binarySearchSurfaceHeight(levelWrapper, blockX, blockZ);
-		
-		
-		//// 5.3 million // 27 sec
-		//// middle ground between binary search for best-case scenarios
-		//// and marching for accuracy
-		//// can have issues with large caverns
-		//int candidate = binarySearchSurfaceHeight(levelWrapper, blockX, blockZ);
-		//
-		//if (sanityCheckSurface(levelWrapper, blockX, blockZ, candidate))
-		//{
-		//	return candidate;
-		//}
-		//
-		//// fall back to the slower, anomaly-aware marching approach
-		//return findSurfaceHeightMarching(genParams, levelWrapper, blockX, blockZ);
-		#endif
 	}
 	
 	private static int findSuperFlatHeight(GenParams genParams, int blockX, int blockZ)
@@ -1282,156 +1230,6 @@ public class DhRoughSurfaceGenerator implements IRoughGenerator
 		return genParams.superFlatHeight;
 	}
 	
-	#if MC_VER <= MC_26_2_0
-	
-	/** 
-	 * May behave strangely if the world has very large overhangs. <br>
-	 * But most don't so this is a very fast way to find the surface height.
-	 */
-	private static int binarySearchSurfaceHeight(
-		GenParams genParams,
-		ILevelWrapper levelWrapper,
-		int blockX, int blockZ)
-	{
-		int nonSolidY = levelWrapper.getMaxHeight();
-		int solidY = levelWrapper.getMinHeight() - 1;
-		
-		
-		// just in case the max height is solid
-		if (isNoiseSolidAtBlockPos(genParams, blockX, nonSolidY, blockZ))
-		{
-			return nonSolidY + 1;
-		}
-		
-		
-		// binary search
-		while (nonSolidY - solidY > 1)
-		{
-			int mid = (int)((nonSolidY / 2.0) + (solidY / 2.0));
-			if (isNoiseSolidAtBlockPos(genParams, blockX, mid, blockZ))
-			{
-				solidY = mid;
-			}
-			else
-			{
-				nonSolidY = mid;
-			}
-		}
-		
-		return solidY + 1;
-	}
-	
-	
-	private static int findSurfaceHeightMarching(
-		GenParams genParams,
-		ILevelWrapper levelWrapper,
-		int blockX, int blockZ)
-	{
-		int top = levelWrapper.getMaxHeight();
-		int bottom = levelWrapper.getMinHeight();
-		int prevY = top;
-		int y = (top - MARCH_STEP);
-		
-		while (y >= bottom)
-		{
-			if (isNoiseSolidAtBlockPos(genParams, blockX, y, blockZ))
-			{
-				return binaryFindSurfaceHeight(
-					genParams,
-					blockX, blockZ, 
-					prevY, y) + 1;
-			}
-			else
-			{
-				prevY = y;
-				y -= MARCH_STEP;
-			}
-		}
-		
-		// should only happen on empty worlds (ie the end)
-		return levelWrapper.getMinHeight();
-	}
-	
-	private static int binaryFindSurfaceHeight(
-		GenParams genParams, 
-		int blockX, int blockZ, 
-		int highNonSolidY, int lowSolidY)
-	{
-		while (highNonSolidY - lowSolidY > 1)
-		{
-			int mid = (int)((highNonSolidY / 2.0) + (lowSolidY / 2.0));
-			if (isNoiseSolidAtBlockPos(genParams, blockX, mid, blockZ))
-			{
-				lowSolidY = mid;
-			}
-			else
-			{
-				highNonSolidY = mid;
-			}
-		}
-		
-		return lowSolidY;
-	}
-	
-	
-	/**
-	 * Checks a few positions around the given height
-	 * to confirm it is the highest solid point. <Br><Br>
-	 * 
-	 * This is helpful for validating worlds with overhangs that would cause
-	 * the binary search to find the wrong solid point.
-	 */
-	private static boolean sanityCheckSurface(
-		GenParams genParams, ILevelWrapper levelWrapper,
-		int blockX, int blockZ, int candidateSurfaceY)
-	{
-		int solidTopY = candidateSurfaceY - 1;
-		
-		// look below the point
-		int levelMinY = levelWrapper.getMinHeight();
-		for (int depth : SANITY_CHECK_DEPTHS)
-		{
-			int checkY = solidTopY - depth;
-			if (checkY < levelMinY)
-			{
-				// no need to check below the world
-				break;
-			}
-			
-			if (!isNoiseSolidAtBlockPos(genParams, blockX, checkY, blockZ))
-			{
-				// there is empty space below us
-				return false;
-			}
-		}
-		
-		
-		// look above the point
-		int levelMaxY = levelWrapper.getMaxHeight();
-		for (int height : SANITY_CHECK_HEIGHTS)
-		{
-			int checkY = solidTopY + height;
-			if (checkY >= levelMaxY)
-			{
-				// no need to check above the world
-				break;
-			}
-			
-			if (isNoiseSolidAtBlockPos(genParams, blockX, checkY, blockZ))
-			{
-				// there is something solid above us
-				return false;
-			}
-		}
-		
-		return true;
-	}
-	
-	
-	private static boolean isNoiseSolidAtBlockPos(GenParams genParams, int blockX, int blockY, int blockZ)
-	{ return genParams.cachedDensity.sampleValue(blockX, blockY, blockZ) > 0.0; }
-	
-	#endif
 	
 	//endregion
 	
@@ -1471,11 +1269,9 @@ public class DhRoughSurfaceGenerator implements IRoughGenerator
 		public int relativeSeaLevel;
 		public int relativeMaxHeight;
 		
-		#if MC_VER <= MC_26_2_0
-		public DensityFunction density;
-		private final RoughSurfaceDensitySampler cachedDensity;
-		#else
 		private final RoughSurfaceHeightFinder heightFinder;
+		
+		#if MC_VER > MC_26_2_0
 		/** null if this world doesn't use MC's surface rules */
 		@Nullable
 		private volatile RoughSurfaceBlockFinder surfaceBlockFinder = null;
@@ -1523,16 +1319,11 @@ public class DhRoughSurfaceGenerator implements IRoughGenerator
 			// density setup //
 			//region
 			
-			#if MC_VER <= MC_26_2_0
-			
-			this.density = this.randomState.router().finalDensity();
-			this.cachedDensity = new RoughSurfaceDensitySampler(this.density);
-			
-			#else
-			
 			this.heightFinder = new RoughSurfaceHeightFinder(
-				this.randomState, 
+				this.serverLevel, this.randomState, 
 				serverLevelWrapper.getMinHeight(), serverLevelWrapper.getMaxHeight());
+			
+			#if MC_VER > MC_26_2_0
 			
 			if (!this.isSuperFlatWorld
 				&& this.chunkGenerator instanceof NoiseBasedChunkGenerator noiseGenerator)
@@ -1562,23 +1353,8 @@ public class DhRoughSurfaceGenerator implements IRoughGenerator
 			
 		}
 		
-		public void createThreadLocals()
-		{
-			#if MC_VER <= MC_26_2_0
-			this.cachedDensity.createThreadLocal();
-			#else
-			this.heightFinder.createThreadLocal();
-			#endif
-		}
-		
-		public void removeThreadLocals()
-		{
-			#if MC_VER <= MC_26_2_0
-			this.cachedDensity.removeThreadLocal();
-			#else
-			this.heightFinder.removeThreadLocal();
-			#endif
-		}
+		public void createThreadLocals() { this.heightFinder.createThreadLocal(); }
+		public void removeThreadLocals() { this.heightFinder.removeThreadLocal(); }
 	}
 	
 	/** wraps MC's biome lookup, whose class name and parameters change between MC versions */
