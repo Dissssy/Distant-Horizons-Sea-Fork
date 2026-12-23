@@ -19,6 +19,7 @@ import com.seibel.distanthorizons.common.wrappers.block.BiomeWrapper;
 import com.seibel.distanthorizons.common.wrappers.block.BlockStateWrapper;
 import com.seibel.distanthorizons.common.wrappers.world.ServerLevelWrapper;
 import com.seibel.distanthorizons.common.wrappers.worldGeneration.roughSurface.*;
+import com.seibel.distanthorizons.common.wrappers.worldGeneration.roughSurface.blockFinder.DhRoughSurfaceBlockFinder;
 import com.seibel.distanthorizons.common.wrappers.worldGeneration.roughSurface.height.DhRoughSurfaceHeightFinder;
 import com.seibel.distanthorizons.core.config.Config;
 import com.seibel.distanthorizons.core.logging.DhLogger;
@@ -49,9 +50,7 @@ import org.jetbrains.annotations.Nullable;
 
 import javax.annotation.WillNotClose;
 import java.util.*;
-import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicInteger;
-import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 
 #if MC_VER > MC_26_2_0
@@ -109,13 +108,6 @@ public class DhRoughSurfaceGenerator implements IRoughGenerator
 	private final IBlockStateWrapper snowBlock;
 	
 	private final GenParams genParams;
-	
-	/** 
-	 * I'd be nice to have this static so we could re-use data across worlds.
-	 * However, we don't know what settings each world will have, so
-	 * this information may not be valid and should be re-generated.
-	 */
-	private final ConcurrentHashMap<IBiomeWrapper, BlockCountPair> biomeToBlockWrapper = new ConcurrentHashMap<>();
 	
 	
 	
@@ -234,10 +226,9 @@ public class DhRoughSurfaceGenerator implements IRoughGenerator
 			IBiomeGetter biomeGetter = createBiomeGetter(this.genParams);
 			int levelMinHeight = this.serverLevelWrapper.getMinHeight();
 			
-			#if MC_VER > MC_26_2_0
-			DhRoughSurfaceBlockFinder.Request surfaceBlockRequest = this.tryCreateSurfaceBlockRequest();
-			IBlockStateWrapper previousSurfaceBlock = null;
+			DhRoughSurfaceBlockFinder.Request surfaceBlockRequest = this.genParams.surfaceBlockFinder.createRequest();
 			
+			#if MC_VER > MC_26_2_0
 			List<DhRoughStructure> structures = this.getStructures(chunkPosMinX, chunkPosMinZ, width, detailLevel);
 			Long2ObjectOpenHashMap<DhRoughBlockColumn> treeColumns = this.generateTrees(
 				chunkPosMinX, chunkPosMinZ, width, detailLevel, 
@@ -290,36 +281,21 @@ public class DhRoughSurfaceGenerator implements IRoughGenerator
 					
 					
 					// surface block
-					IBlockStateWrapper surfaceBlock;
-					#if MC_VER > MC_26_2_0
-					if (surfaceBlockRequest != null)
+					surfaceBlockRequest.findSurfaceBlock(
+						biomeHolder,
+						blockX, blockZ,
+						surfaceHeight + levelMinHeight,
+						(waterHeight != NO_WATER_HEIGHT) ? (waterHeight + levelMinHeight) : DhRoughSurfaceBlockFinder.NO_WATER_HEIGHT,
+						getSurfaceGradient(heightmap, width, detailLevel, x, z, /*alongX*/ true),
+						getSurfaceGradient(heightmap, width, detailLevel, x, z, /*alongX*/ false));
+					
+					// the surface may have been lowered and/or covered with water
+					surfaceHeight = surfaceBlockRequest.surfaceHeight - levelMinHeight;
+					if (surfaceBlockRequest.waterHeight != DhRoughSurfaceBlockFinder.NO_WATER_HEIGHT)
 					{
-						surfaceBlockRequest.findSurfaceBlock(
-							biomeHolder,
-							blockX, blockZ,
-							surfaceHeight + levelMinHeight,
-							(waterHeight != NO_WATER_HEIGHT) ? (waterHeight + levelMinHeight) : DhRoughSurfaceBlockFinder.NO_WATER_HEIGHT,
-							getSurfaceGradient(heightmap, width, detailLevel, x, z, /*alongX*/ true),
-							getSurfaceGradient(heightmap, width, detailLevel, x, z, /*alongX*/ false));
-						
-						// the surface may have been lowered and/or covered with water
-						surfaceHeight = surfaceBlockRequest.surfaceHeight - levelMinHeight;
-						if (surfaceBlockRequest.waterHeight != DhRoughSurfaceBlockFinder.NO_WATER_HEIGHT)
-						{
-							waterHeight = surfaceBlockRequest.waterHeight - levelMinHeight;
-						}
-						
-						// adjacent columns often have the same block
-						surfaceBlock = BlockStateWrapper.fromBlockState(surfaceBlockRequest.blockState, this.serverLevelWrapper, previousSurfaceBlock);
-						previousSurfaceBlock = surfaceBlock;
+						waterHeight = surfaceBlockRequest.waterHeight - levelMinHeight;
 					}
-					else
-					#endif
-					{
-						surfaceBlock = this.getSurfaceBlockState(
-							biomeWrapper,
-							blockX, blockZ);
-					}
+					IBlockStateWrapper surfaceBlock = surfaceBlockRequest.blockStateWrapper;
 					
 					
 					// snow/ice
@@ -351,7 +327,7 @@ public class DhRoughSurfaceGenerator implements IRoughGenerator
 							apiDataPoints = this.addBlocksToDataPoints(apiDataPoints, treeColumn, 0, waterHeight, biomeWrapper);
 						}
 					}
-					else if (surfaceBlockRequest != null
+					else if (surfaceBlockRequest.usedSurfaceRules
 						&& canSupportCanopy(surfaceBlockRequest.blockState)
 						&& !hasStructureBlocks(structures, blockX, blockZ)
 						&& (waterHeight == NO_WATER_HEIGHT || waterHeight - surfaceHeight <= MAX_CANOPY_WATER_DEPTH))
@@ -497,9 +473,9 @@ public class DhRoughSurfaceGenerator implements IRoughGenerator
 		LongArrayList heightmap, IBiomeGetter biomeGetter, List<DhRoughStructure> structures)
 	{
 		DhRoughTreeGenerator treeGenerator = this.genParams.treeGenerator;
-		DhRoughSurfaceBlockFinder.Request groundRequest = this.tryCreateSurfaceBlockRequest();
+		DhRoughSurfaceBlockFinder.Request blockFinderRequest = this.tryCreateSurfaceBlockRequest();
 		if (treeGenerator == null
-			|| groundRequest == null
+			|| blockFinderRequest == null
 			|| detailLevel > MAX_REAL_TREE_DETAIL_LEVEL)
 		{
 			return null;
@@ -549,13 +525,13 @@ public class DhRoughSurfaceGenerator implements IRoughGenerator
 					return Blocks.STONE.defaultBlockState();
 				}
 				
-				groundRequest.findSurfaceBlock(
+				blockFinderRequest.findSurfaceBlock(
 					getBiomeAtBlockPos(biomeGetter, blockX, surfaceHeight, blockZ),
 					blockX, blockZ, surfaceHeight,
 					(surfaceHeight < seaLevel) ? seaLevel : DhRoughSurfaceBlockFinder.NO_WATER_HEIGHT,
 					level.getTerrainHeight(blockX + 1, blockZ) - level.getTerrainHeight(blockX - 1, blockZ),
 					level.getTerrainHeight(blockX, blockZ + 1) - level.getTerrainHeight(blockX, blockZ - 1));
-				return groundRequest.blockState;
+				return blockFinderRequest.blockState;
 			});
 		
 		int widthInChunks = blockWidth / 16;
@@ -577,13 +553,13 @@ public class DhRoughSurfaceGenerator implements IRoughGenerator
 		DhRoughTreeGenerator.Canopy canopy = treeGenerator.getCanopy(biomeHolder, (biome, groundX, groundZ, surfaceHeight) ->
 		{
 			// only called once per biome, so creating a new request each time isn't an issue
-			DhRoughSurfaceBlockFinder.Request groundRequest = this.tryCreateSurfaceBlockRequest();
-			if (groundRequest == null)
+			DhRoughSurfaceBlockFinder.Request blockFinderRequest = this.tryCreateSurfaceBlockRequest();
+			if (blockFinderRequest == null)
 			{
 				return Blocks.GRASS_BLOCK.defaultBlockState();
 			}
-			groundRequest.findSurfaceBlock(biome, groundX, groundZ, surfaceHeight, DhRoughSurfaceBlockFinder.NO_WATER_HEIGHT, 0, 0);
-			return groundRequest.blockState;
+			blockFinderRequest.findSurfaceBlock(biome, groundX, groundZ, surfaceHeight, DhRoughSurfaceBlockFinder.NO_WATER_HEIGHT, 0, 0);
+			return blockFinderRequest.blockState;
 		});
 		return (canopy != null) ? canopy.getColumn(blockX, blockZ) : null;
 	}
@@ -598,8 +574,13 @@ public class DhRoughSurfaceGenerator implements IRoughGenerator
 		}
 		return false;
 	}
-	private static boolean canSupportCanopy(BlockState surfaceBlock)
+	private static boolean canSupportCanopy(@Nullable BlockState surfaceBlock)
 	{
+		if (surfaceBlock == null)
+		{
+			return false;
+		}
+		
 		return surfaceBlock.is(BlockTags.SUPPORTS_VEGETATION)
 			|| surfaceBlock.is(Blocks.SNOW_BLOCK) // snowy mountains
 			|| surfaceBlock.is(Blocks.POWDER_SNOW)
@@ -866,27 +847,20 @@ public class DhRoughSurfaceGenerator implements IRoughGenerator
 	//region
 	
 	#if MC_VER > MC_26_2_0
-	/** @return null if this world doesn't use MC's surface rules */
+	/** 
+	 * Trees should only be placed on ground found by MC's surface rules,
+	 * the chunk gen fallback is too slow and inaccurate.
+	 * 
+	 * @return null if this world isn't using MC's surface rules
+	 */
 	@Nullable
 	private DhRoughSurfaceBlockFinder.Request tryCreateSurfaceBlockRequest()
 	{
 		DhRoughSurfaceBlockFinder surfaceBlockFinder = this.genParams.surfaceBlockFinder;
-		if (surfaceBlockFinder == null)
-		{
-			return null;
-		}
-		
-		try
-		{
-			return surfaceBlockFinder.new Request();
-		}
-		catch (Exception e)
-		{
-			LOGGER.warn("Unable to use MC's surface rules, falling back to guessing the surface based on the biome. Error: [" + e.getMessage() + "].", e);
-			this.genParams.surfaceBlockFinder = null;
-			return null;
-		}
+		DhRoughSurfaceBlockFinder.Request request = surfaceBlockFinder.createRequest();
+		return surfaceBlockFinder.isUsingSurfaceRules() ? request : null;
 	}
+	#endif
 	
 	/** 
 	 * MC's surface rules expect the height difference between the blocks on either side of the target column.
@@ -906,198 +880,7 @@ public class DhRoughSurfaceGenerator implements IRoughGenerator
 		double blockDistance = (maxIndex - minIndex) * (double) BitShiftUtil.powerOfTwo(detailLevel);
 		return (int) Math.round((maxHeight - minHeight) * 2 / blockDistance);
 	}
-	#endif
 	
-	/**
-	 * Guesses which block is most likely to be 
-	 * the surface for a given biome. <br>
-	 * May change as more chunks are generated.
-	 */
-	private IBlockStateWrapper getSurfaceBlockState(
-		IBiomeWrapper desiredBiomeWrapper,
-		int blockX, int blockZ)
-	{
-		// use the existing mapping if available
-		BlockCountPair existingBlockCountPair = this.biomeToBlockWrapper.get(desiredBiomeWrapper);
-		if (existingBlockCountPair != null)
-		{
-			return existingBlockCountPair.blockStateWrapper;
-		}
-		
-		
-		
-		//=======================//
-		// generate chunks to    //
-		// determine the surface //
-		// block                 //
-		//=======================//
-		//region
-		
-		AtomicReference<IBlockStateWrapper> fallbackBlockRef = new AtomicReference<IBlockStateWrapper>(null);
-		
-		HashMap<IBiomeWrapper, HashMap<IBlockStateWrapper, Integer>> biomeBlockCounts = new HashMap<>();
-		{
-			DhBlockPos2D centerBlockPos = new DhBlockPos2D(blockX, blockZ);
-			DhChunkPos centerChunkPos = new DhChunkPos(centerBlockPos);
-			
-			// subtract 2 from each chunk pos so the target chunk is near the center
-			DhChunkPos genMinChunkPos = new DhChunkPos(
-				centerChunkPos.getX() - 1,
-				centerChunkPos.getZ() - 1);
-			
-			ChunkGenEvent genEvent = new ChunkGenEvent(
-				genMinChunkPos,
-				// 4 chunks wide mean we get 1 to 2 chunks of buffer around the target position
-				// hopefully this is enough to get a decent example of what the target chunk looks like
-				4,
-				this.genParams.dhChunkGenerator,
-				EDhApiDistantGeneratorMode.SURFACE, EDhApiWorldGenerationStep.SURFACE,
-				/*loadChunksFromDisk*/ false,
-				(IChunkWrapper chunkWrapper) ->
-				{
-					for (int relX = 0; relX < LodUtil.CHUNK_WIDTH; relX++)
-					{
-						for (int relZ = 0; relZ < LodUtil.CHUNK_WIDTH; relZ++)
-						{
-							int height = chunkWrapper.getSolidHeightMapValue(relX, relZ);
-							
-							IBiomeWrapper biome = chunkWrapper.getBiome(relX, height, relZ);
-							IBlockStateWrapper block = chunkWrapper.getBlockState(relX, height, relZ);
-							
-							HashMap<IBlockStateWrapper, Integer> blockCounts = biomeBlockCounts.computeIfAbsent(biome, b -> new HashMap<>());
-							blockCounts.merge(block, 1, Integer::sum);
-							
-							// fallback in the off chance that every biome the chunk generates is invalid
-							if (fallbackBlockRef.get() == null
-								&& chunkWrapper.getChunkPos().equals(centerChunkPos)
-								&& chunkWrapper.getChunkPos().contains(centerBlockPos))
-							{
-								fallbackBlockRef.set(block);
-							}
-						}
-					}
-				});
-			this.genParams.dhChunkGenerator.generateChunks(genEvent);
-		}
-		
-		//endregion
-		
-		
-		
-		//===================//
-		// process generated //
-		// biome/block pairs //
-		//===================//
-		//region
-		
-		for (IBiomeWrapper biome : biomeBlockCounts.keySet())
-		{
-			BlockCountPair newPair = getMostCommonBlockForBiomeFromMap(biomeBlockCounts, biome);
-			if (newPair == null)
-			{
-				continue;
-			}
-			
-			// require a moderate number of surface blocks be found
-			// to prevent tiny biomes skewing the data
-			if (newPair.count < 32)
-			{
-				continue;
-			}
-			
-			
-			// add this biome/block
-			if (!this.biomeToBlockWrapper.containsKey(biome))
-			{
-				this.biomeToBlockWrapper.put(biome, newPair);
-			}
-			else
-			{
-				// replace the pair if it has a higher count than the previous best
-				this.biomeToBlockWrapper.compute(biome, (IBiomeWrapper existingBiome, BlockCountPair existingPair) ->
-				{
-					if (existingPair == null
-						|| existingPair.count < newPair.count)
-					{
-						return newPair;
-					}
-					
-					return existingPair;
-				});
-			}
-		}
-		
-		existingBlockCountPair = this.biomeToBlockWrapper.get(desiredBiomeWrapper);
-		if (existingBlockCountPair != null)
-		{
-			return existingBlockCountPair.blockStateWrapper;
-		}
-		
-		//endregion
-		
-		
-		
-		BlockCountPair pair = getMostCommonBlockForBiomeFromMap(biomeBlockCounts, desiredBiomeWrapper);
-		if (pair != null)
-		{
-			// if we didn't find enough blocks to normally consider this
-			// biome as "found"
-			// use whatever we did find as a base
-			this.biomeToBlockWrapper.putIfAbsent(desiredBiomeWrapper, pair);
-		}
-		
-		BlockCountPair foundBlockPair = this.biomeToBlockWrapper.get(desiredBiomeWrapper);
-		if (foundBlockPair != null)
-		{
-			return foundBlockPair.blockStateWrapper;
-		}
-		
-		// if nothing was found that likely means the biomes in the chunk are corrupted
-		// and/or invalid, just return the block in the exact center of
-		// the generated area
-		if (fallbackBlockRef.get() != null)
-		{
-			pair = new BlockCountPair(fallbackBlockRef.get(), 1);
-			this.biomeToBlockWrapper.putIfAbsent(desiredBiomeWrapper, pair);
-			return pair.blockStateWrapper;
-		}
-		
-		
-		// if no blocks were found for this biome at all
-		// (first off: how?)
-		// use dirt as a sane base
-		{
-			BlockStateWrapper dirtBlock = BlockStateWrapper.getDirtBlockStateWrapper(this.serverLevelWrapper);
-			pair = new BlockCountPair(dirtBlock, 0);
-			this.biomeToBlockWrapper.putIfAbsent(desiredBiomeWrapper, pair);
-			return pair.blockStateWrapper;
-		}
-	}
-	
-	@Nullable
-	private static BlockCountPair getMostCommonBlockForBiomeFromMap(
-		HashMap<IBiomeWrapper, HashMap<IBlockStateWrapper, Integer>> biomeBlockCounts, IBiomeWrapper biome)
-	{
-		HashMap<IBlockStateWrapper, Integer> blockCounts = biomeBlockCounts.get(biome);
-		if (blockCounts == null || blockCounts.isEmpty())
-		{
-			return null;
-		}
-		
-		IBlockStateWrapper mostCommonBlock = null;
-		int highestCount = -1;
-		
-		for (HashMap.Entry<IBlockStateWrapper, Integer> entry : blockCounts.entrySet())
-		{
-			if (entry.getValue() > highestCount)
-			{
-				highestCount = entry.getValue();
-				mostCommonBlock = entry.getKey();
-			}
-		}
-		
-		return new BlockCountPair(mostCommonBlock, highestCount);
-	}
 	
 	//endregion
 	
@@ -1272,11 +1055,9 @@ public class DhRoughSurfaceGenerator implements IRoughGenerator
 		public int relativeMaxHeight;
 		
 		private final DhRoughSurfaceHeightFinder heightFinder;
+		private final DhRoughSurfaceBlockFinder surfaceBlockFinder;
 		
 		#if MC_VER > MC_26_2_0
-		/** null if this world doesn't use MC's surface rules */
-		@Nullable
-		private volatile DhRoughSurfaceBlockFinder surfaceBlockFinder = null;
 		/** null if this world doesn't have structures */
 		@Nullable
 		private DhRoughStructureGenerator structureGenerator = null;
@@ -1325,13 +1106,15 @@ public class DhRoughSurfaceGenerator implements IRoughGenerator
 				this.serverLevel, this.randomState, 
 				serverLevelWrapper.getMinHeight(), serverLevelWrapper.getMaxHeight());
 			
+			this.surfaceBlockFinder = new DhRoughSurfaceBlockFinder(
+				serverLevelWrapper, dhChunkGenerator,
+				/*useSurfaceRules*/ !this.isSuperFlatWorld);
+			
 			#if MC_VER > MC_26_2_0
 			
 			if (!this.isSuperFlatWorld
-				&& this.chunkGenerator instanceof NoiseBasedChunkGenerator noiseGenerator)
+				&& this.chunkGenerator instanceof NoiseBasedChunkGenerator)
 			{
-				this.surfaceBlockFinder = new DhRoughSurfaceBlockFinder(this.randomState, noiseGenerator, this.serverLevel);
-				
 				try
 				{
 					this.treeGenerator = new DhRoughTreeGenerator(this.serverLevel, this.chunkGenerator);
@@ -1365,26 +1148,6 @@ public class DhRoughSurfaceGenerator implements IRoughGenerator
 	{
 		/** positions are in quarts, IE block position / 4 */
 		Holder<Biome> getNoiseBiome(int quartX, int quartY, int quartZ);
-	}
-	
-	private static class BlockCountPair
-	{
-		public final IBlockStateWrapper blockStateWrapper;
-		public final int count;
-		
-		public BlockCountPair(IBlockStateWrapper blockStateWrapper, int count)
-		{
-			this.blockStateWrapper = blockStateWrapper;
-			this.count = count;
-		}
-		
-		@Override
-		public String toString()
-		{
-			// count first for easier reading with long block serials
-			return this.count + " - " + this.blockStateWrapper.getSerialString();
-		}
-		
 	}
 	
 	//endregion
