@@ -3,7 +3,7 @@ package com.seibel.distanthorizons.common.wrappers.worldGeneration.roughSurface;
 #if MC_VER <= MC_26_2_0
 
 /** this only works for MC 26.3 and newer */
-public class RoughStructureGenerator { }
+public class DhRoughStructureGenerator { }
 
 #else
 

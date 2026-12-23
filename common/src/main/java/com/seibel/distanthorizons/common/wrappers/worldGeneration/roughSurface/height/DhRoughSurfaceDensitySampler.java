@@ -91,7 +91,7 @@ public final class DhRoughSurfaceDensitySampler
 	 * @param randomState unused, only present so the constructor matches MC 26.3+
 	 * @param density should already be wired by a {@link RandomState} (IE from {@link RandomState#router()})
 	 */
-	public RoughSurfaceDensitySampler(RandomState randomState, DensityFunction density)
+	public DhRoughSurfaceDensitySampler(RandomState randomState, DensityFunction density)
 	{ this.density = density; }
 	
 	#else

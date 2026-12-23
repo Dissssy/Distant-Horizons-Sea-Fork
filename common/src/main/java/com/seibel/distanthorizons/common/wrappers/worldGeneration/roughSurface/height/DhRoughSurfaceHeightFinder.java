@@ -202,9 +202,9 @@ public final class DhRoughSurfaceHeightFinder
 	 * @return the candidate samplers, keyed by their density function's registry name
 	 */
 	@SuppressWarnings("deprecation") // some MC world gen methods are deprecated
-	private static Map<String, RoughSurfaceDensitySampler> createCavelessSamplerCandidates(ServerLevel serverLevel)
+	private static Map<String, DhRoughSurfaceDensitySampler> createCavelessSamplerCandidates(ServerLevel serverLevel)
 	{
-		Map<String, RoughSurfaceDensitySampler> samplerByName = new LinkedHashMap<>();
+		Map<String, DhRoughSurfaceDensitySampler> samplerByName = new LinkedHashMap<>();
 		
 		// other generators (IE superflat) don't have any noise to sample
 		ChunkGenerator chunkGenerator = serverLevel.getChunkSource().getGenerator();
@@ -253,7 +253,7 @@ public final class DhRoughSurfaceHeightFinder
 			
 			samplerByName.put(
 				densityName, 
-				new RoughSurfaceDensitySampler(cavelessRandomState, cavelessRandomState.router().finalDensity())
+				new DhRoughSurfaceDensitySampler(cavelessRandomState, cavelessRandomState.router().finalDensity())
 			);
 		}
 		
