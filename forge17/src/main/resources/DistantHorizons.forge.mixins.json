@@ -17,7 +17,6 @@
     "MixinBlock_SideFacingUnloadedChunk",
     "MixinEntityRenderer",
     "MixinFramebuffer",
-    "MixinMinecraft",
     "MixinNetHandlerPlayClient",
     "MixinOptionsScreen",
     "MixinRenderGlobal",

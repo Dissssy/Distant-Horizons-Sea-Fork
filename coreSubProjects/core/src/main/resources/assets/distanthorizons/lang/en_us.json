@@ -35,26 +35,6 @@
 
 
 
-  "distanthorizons.updater.title":
-    "Distant Horizons auto updater",
-  "distanthorizons.updater.updateAvailable":
-    "§lNew update available!",
-  "distanthorizons.updater.updateConfirmation":
-    "§fDo you want to update from %s§f to %s§f?",
-  "distanthorizons.updater.later":
-    "Not now",
-  "distanthorizons.updater.never":
-    "Don't show again",
-  "distanthorizons.updater.update":
-    "Update",
-  "distanthorizons.updater.update.@tooltip":
-    "Updates the mod this one time\n(Updates when game is closed)",
-  "distanthorizons.updater.silent":
-    "Always silent update",
-  "distanthorizons.updater.silent.@tooltip":
-    "Every time an update is available, it would update\n(§6WARNING§r: This wont prompt you when updating)",
-  "distanthorizons.updater.waitingForClose":
-    "Distant Horizons will finish updating once the game restarts",
   
   
   
@@ -462,19 +442,7 @@
     
 
 
-  "distanthorizons.config.client.advanced.autoUpdater":
-    "Auto Updater",
   
-  "distanthorizons.config.client.advanced.autoUpdater.enableAutoUpdater":
-    "Enable automatic updates",
-  "distanthorizons.config.client.advanced.autoUpdater.enableSilentUpdates":
-    "Enable Silent Updates",
-  "distanthorizons.config.client.advanced.autoUpdater.enableSilentUpdates.@tooltip":
-    "Automatically updates the mod when an update is available",
-  "distanthorizons.config.client.advanced.autoUpdater.updateBranch":
-    "Update Branch",
-  "distanthorizons.config.client.advanced.autoUpdater.updateBranch.@tooltip":
-    "Where to download the latest update from. \n\nAuto: Downloads either stable or nightly builds based on the current jar. \nStable: Stable builds from Modrinth. \nNightly: Nightly builds from Gitlab.",
 
 
 
