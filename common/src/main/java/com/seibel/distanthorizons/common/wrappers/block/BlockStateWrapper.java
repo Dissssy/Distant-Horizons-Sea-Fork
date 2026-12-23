@@ -1723,6 +1723,33 @@ public class BlockStateWrapper implements IBlockStateWrapper
 	}
 	
 	@Override
+	public IBlockStateWrapper getWithoutWater(ILevelWrapper levelWrapper)
+	{
+		if (this.blockState == null)
+		{
+			return this;
+		}
+		
+		#if MC_VER <= MC_1_12_2
+		// not supported before the flattening
+		return this;
+		#else
+		if (!this.blockState.getFluidState().is(net.minecraft.tags.FluidTags.WATER))
+		{
+			return this;
+		}
+		
+		if (this.blockState.hasProperty(net.minecraft.world.level.block.state.properties.BlockStateProperties.WATERLOGGED))
+		{
+			return fromBlockState(this.blockState.setValue(net.minecraft.world.level.block.state.properties.BlockStateProperties.WATERLOGGED, false), levelWrapper);
+		}
+		
+		// water itself, bubble columns, and blocks that are always wet (kelp, seagrass)
+		return AIR;
+		#endif
+	}
+	
+	@Override
 	public boolean isRotatedPillar()
 	{
 		if (this.blockState == null)

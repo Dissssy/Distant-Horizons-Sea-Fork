@@ -533,7 +533,11 @@ public class GlDhMetaRenderer implements IDhApiMetaRenderer
 	//===============//
 	//region
 	
-	public void setActiveFramebufferId(int id) { this.activeFramebufferId = id; }
+	public void setActiveFramebufferId(int id)
+	{
+		this.activeFramebufferId = id;
+		DhApiRenderProxy.activeOpenGlDhFramebufferId = id;
+	}
 	/** @return -1 if no frame buffer has been bound yet */
 	public int getActiveFramebufferId() { return this.activeFramebufferId; }
 	

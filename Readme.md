@@ -1,3 +1,12 @@
+> **Sea fork.** This is a fork of [Distant Horizons](https://gitlab.com/distant-horizons-team/distant-horizons) for a sailing modpack (NeoForge 1.21.1). It adds generic hooks so another mod can draw its own far sea, and nothing in it names that mod. Changes from upstream:
+> - `common.lodBuilding.excludeWater` / `excludeWaterMaxY` (also `DhApi.Delayed.configs.lodBuilding()`): leaves water, and the water in waterlogged blocks, out of LOD data at or below a Y, on server and client.
+> - `DhApiAfterOpaqueRenderEvent`: fires after the opaque LOD passes and before transparent LODs and fog, with DH's matrices, clip planes, framebuffer, color and depth textures and fog settings. `IDhApiRenderProxy.getDhFramebufferGlId()`.
+> - The auto updater is off by default, so it never swaps the fork for upstream.
+> - The core (`coreSubProjects/`) is vendored as a git subtree instead of a submodule. Update it with `git subtree pull --prefix=coreSubProjects https://gitlab.com/jeseibel/distant-horizons-core.git main --squash`.
+> - Builds and releases through `.github/workflows/sea-fork.yml`: push a `sea-*` tag to publish the NeoForge 1.21.1 jar and the API jar as a GitHub release.
+>
+> Licensed like upstream (LGPL-3.0, see `LICENSE.LESSER.txt` and `LICENSE.txt`).
+
 # <img src="https://gitlab.com/distant-horizons-team/distant-horizons-core/-/raw/main/_Misc%20Files/logo%20files/new/SVG/Distant-Horizons.svg" height="128px"> 
 _See farther without turning your game into a slide show._
 
