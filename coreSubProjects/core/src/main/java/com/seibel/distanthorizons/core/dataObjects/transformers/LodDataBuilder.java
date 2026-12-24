@@ -334,6 +334,78 @@ public class LodDataBuilder
 	
 	
 	
+	/**
+	 * Applies {@link Config.Common.LodBuilding#excludeWater} to data that didn't come
+	 * through {@link #createFromChunk}, like DH's rough surface generator and API world generators.
+	 * Data points that reach above the max Y are split there, so only the part at or below it changes.
+	 */
+	public static void applyWaterExclusion(FullDataSourceV2 dataSource, ILevelWrapper levelWrapper)
+	{
+		if (!Config.Common.LodBuilding.excludeWater.get())
+		{
+			return;
+		}
+		
+		long maxY = Config.Common.LodBuilding.excludeWaterMaxY.get();
+		// data point Y values are relative to the level's minimum height
+		long relMaxY = maxY - levelWrapper.getMinHeight();
+		if (relMaxY < 0)
+		{
+			return;
+		}
+		
+		for (int relX = 0; relX < FullDataSourceV2.WIDTH; relX++)
+		{
+			for (int relZ = 0; relZ < FullDataSourceV2.WIDTH; relZ++)
+			{
+				LongArrayList column = dataSource.getColumnAtRelPos(relX, relZ);
+				if (column == null)
+				{
+					continue;
+				}
+				
+				// columns are stored top down
+				for (int i = 0; i < column.size(); i++)
+				{
+					long dataPoint = column.getLong(i);
+					int bottomY = FullDataPointUtil.getBottomY(dataPoint);
+					if (bottomY > relMaxY)
+					{
+						continue;
+					}
+					
+					int id = FullDataPointUtil.getId(dataPoint);
+					IBlockStateWrapper block = dataSource.mapping.getBlockStateWrapper(id);
+					IBlockStateWrapper dryBlock = block.getWithoutWater(levelWrapper);
+					if (dryBlock == block)
+					{
+						continue;
+					}
+					
+					int dryId = dataSource.mapping.addIfNotPresentAndGetId(dataSource.mapping.getBiomeWrapper(id), dryBlock);
+					int height = FullDataPointUtil.getHeight(dataPoint);
+					int dryHeight = (int) Math.min(height, relMaxY + 1 - bottomY);
+					
+					long dryDataPoint = FullDataPointUtil.setHeight(FullDataPointUtil.setId(dataPoint, dryId), dryHeight);
+					if (dryHeight == height)
+					{
+						column.set(i, dryDataPoint);
+					}
+					else
+					{
+						// keep the wet part above the max Y, then the dry part below it
+						long wetDataPoint = FullDataPointUtil.setBottomY(FullDataPointUtil.setHeight(dataPoint, height - dryHeight), bottomY + dryHeight);
+						column.set(i, wetDataPoint);
+						column.add(i + 1, dryDataPoint);
+						i++;
+					}
+				}
+			}
+		}
+	}
+	
+	
+	
 	//================//
 	// public helpers //
 	//================//
