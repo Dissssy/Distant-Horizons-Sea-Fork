@@ -19,6 +19,7 @@
 
 package com.seibel.distanthorizons.api.methods.events.sharedParameterObjects;
 
+import com.seibel.distanthorizons.api.enums.rendering.EDhApiFogDistanceShape;
 import com.seibel.distanthorizons.api.enums.rendering.EDhApiFogFalloff;
 import com.seibel.distanthorizons.api.enums.rendering.EDhApiHeightFogDirection;
 import com.seibel.distanthorizons.api.enums.rendering.EDhApiHeightFogMixMode;
@@ -50,6 +51,11 @@ public class DhApiMutableFogRenderParam extends DhApiFogRenderParam
 	
 	/** @see IDhApiFarFogConfig#farFogFalloff() */
 	public void setFarFogFalloff(EDhApiFogFalloff farFogFalloff) { this.farFogFalloff = farFogFalloff; }
+	/** 
+	 * Sets how far fog measures distance, null goes back to the shape the height fog mixing mode gives. 
+	 * @since API 7.4.0
+	 */
+	public void setFarFogDistanceShape(EDhApiFogDistanceShape farFogDistanceShape) { this.farFogDistanceShape = farFogDistanceShape; }
 	/** @see IDhApiFarFogConfig#farFogStartDistance() */
 	public void setFarFogStartPercent(float farFogStartPercent) { this.farFogStartPercent = farFogStartPercent; }
 	/** @see IDhApiFarFogConfig#farFogEndDistance() */

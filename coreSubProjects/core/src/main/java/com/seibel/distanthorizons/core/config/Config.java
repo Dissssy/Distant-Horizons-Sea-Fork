@@ -516,6 +516,7 @@ public class Config
 							+ "How should the fog thickness should be calculated? \n"
 							+ "\n"
 							+ EDhApiFogFalloff.LINEAR + ": Linear based on distance (will ignore 'density')\n"
+							+ EDhApiFogFalloff.SMOOTHSTEP + ": Linear eased at both ends, like vanilla fog (will ignore 'density')\n"
 							+ EDhApiFogFalloff.EXPONENTIAL + ": 1/(e^(distance*density)) \n"
 							+ EDhApiFogFalloff.EXPONENTIAL_SQUARED + ": 1/(e^((distance*density)^2)")
 						.build();
@@ -614,6 +615,7 @@ public class Config
 								+ "How should the height fog thickness should be calculated? \n"
 								+ "\n"
 								+ EDhApiFogFalloff.LINEAR + ": Linear based on height (will ignore 'density')\n"
+								+ EDhApiFogFalloff.SMOOTHSTEP + ": Linear eased at both ends (will ignore 'density')\n"
 								+ EDhApiFogFalloff.EXPONENTIAL + ": 1/(e^(height*density)) \n"
 								+ EDhApiFogFalloff.EXPONENTIAL_SQUARED + ": 1/(e^((height*density)^2)")
 							.build();

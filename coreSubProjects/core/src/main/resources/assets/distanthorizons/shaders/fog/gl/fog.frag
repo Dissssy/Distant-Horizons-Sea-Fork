@@ -41,7 +41,7 @@ uniform bool uHeightBasedOnCamera;
 uniform float uHeightFogBaseHeight;
 uniform bool uHeightFogAppliesUp;
 uniform bool uHeightFogAppliesDown;
-uniform bool uUseSphericalFog;
+uniform int uFogDistanceShape;
 uniform int uHeightFogMixingMode;
 uniform float uCameraBlockYPos;
 
@@ -59,6 +59,7 @@ float calculateHeightFogDepth(float worldYPos);
 float mixFogThickness(float far, float height);
 
 float linearFog(float worldDist, float fogStart, float fogLength, float fogMin, float fogRange);
+float smoothstepFog(float worldDist, float fogStart, float fogLength, float fogMin, float fogRange);
 float exponentialFog(float x, float fogStart, float fogLength, float fogMin, float fogRange, float fogDensity);
 float exponentialSquaredFog(float x, float fogStart, float fogLength, float fogMin, float fogRange, float fogDensity);
 
@@ -99,7 +100,15 @@ void main()
 
             float horizontalWorldDistance = length(vertexWorldPos.xz) * uFogScale;
             float worldDistance = length(vertexWorldPos.xyz) * uFogScale;
-            float activeDistance = uUseSphericalFog ? worldDistance : horizontalWorldDistance;
+            float activeDistance = horizontalWorldDistance; // 0 = HORIZONTAL
+            if (uFogDistanceShape == 1) // SPHERE
+            {
+                activeDistance = worldDistance;
+            }
+            else if (uFogDistanceShape == 2) // VANILLA_CYLINDER
+            {
+                activeDistance = max(horizontalWorldDistance, abs(vertexWorldPos.y) * uFogScale);
+            }
 
 
             // far fog
@@ -178,6 +187,10 @@ float getFarFogThickness(float dist)
     {
         return linearFog(dist, uFarFogStart, uFarFogLength, uFarFogMin, uFarFogRange);
     }
+    else if (uFogFalloffType == 3) // SMOOTHSTEP
+    {
+        return smoothstepFog(dist, uFarFogStart, uFarFogLength, uFarFogMin, uFarFogRange);
+    }
     else if (uFogFalloffType == 1) // EXPONENTIAL
     {
         return exponentialFog(dist, uFarFogStart, uFarFogLength, uFarFogMin, uFarFogRange, uFarFogDensity);
@@ -199,6 +212,10 @@ float getHeightFogThickness(float dist)
     {
         return linearFog(dist, uHeightFogStart, uHeightFogLength, uHeightFogMin, uHeightFogRange);
     }
+    else if (uHeightFogFalloffType == 3) // SMOOTHSTEP
+    {
+        return smoothstepFog(dist, uHeightFogStart, uHeightFogLength, uHeightFogMin, uHeightFogRange);
+    }
     else if (uHeightFogFalloffType == 1) // EXPONENTIAL
     {
         return exponentialFog(dist, uHeightFogStart, uHeightFogLength, uHeightFogMin, uHeightFogRange, uHeightFogDensity);
@@ -214,6 +231,12 @@ float linearFog(float worldDist, float fogStart, float fogLength, float fogMin, 
     worldDist = (worldDist - fogStart) / fogLength;
     worldDist = clamp(worldDist, 0.0, 1.0);
     return fogMin + fogRange * worldDist;
+}
+
+float smoothstepFog(float worldDist, float fogStart, float fogLength, float fogMin, float fogRange)
+{
+    float t = clamp((worldDist - fogStart) / fogLength, 0.0, 1.0);
+    return fogMin + fogRange * t * t * (3.0 - 2.0 * t);
 }
 
 float exponentialFog(

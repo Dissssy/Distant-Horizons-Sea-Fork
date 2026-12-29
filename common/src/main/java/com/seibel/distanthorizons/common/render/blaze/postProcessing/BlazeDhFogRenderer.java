@@ -199,7 +199,6 @@ public class BlazeDhFogRenderer implements IDhApiFogRenderer
 			boolean heightFogEnabled = 
 				heightFogMixingMode != EDhApiHeightFogMixMode.SPHERICAL 
 				&& heightFogMixingMode != EDhApiHeightFogMixMode.CYLINDRICAL;
-			boolean useSphericalFog = heightFogMixingMode == EDhApiHeightFogMixMode.SPHERICAL;
 			
 			Color fogColor = fogRenderParams.getFogColor();
 			
@@ -240,7 +239,7 @@ public class BlazeDhFogRenderer implements IDhApiFogRenderer
 				.putFloat(fogRenderParams.getHeightFogBaseHeight()) // uHeightFogBaseHeight
 				.putInt(fogRenderParams.getHeightFogDirection().fogAppliesUp ? 1 : 0) // uHeightFogAppliesUp
 				.putInt(fogRenderParams.getHeightFogDirection().fogAppliesDown ? 1 : 0) // uHeightFogAppliesDown
-				.putInt(useSphericalFog ? 1 : 0) // uUseSphericalFog
+				.putInt(fogRenderParams.getFarFogDistanceShape().value) // uFogDistanceShape
 				.putInt(heightFogMixingMode.value) // uHeightFogMixingMode
 				.putFloat((float)renderParams.exactCameraPosition.y) // uCameraBlockYPos
 				
