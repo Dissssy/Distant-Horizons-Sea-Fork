@@ -53,7 +53,6 @@ import com.seibel.distanthorizons.coreapi.DependencyInjection.ApiEventInjector;
 import com.seibel.distanthorizons.core.config.Config;
 import com.seibel.distanthorizons.core.network.messages.AbstractNetworkMessage;
 import com.seibel.distanthorizons.core.network.session.NetworkSession;
-import com.seibel.distanthorizons.coreapi.ModInfo;
 import com.seibel.distanthorizons.api.enums.rendering.EDhApiRendererMode;
 import com.seibel.distanthorizons.core.dependencyInjection.SingletonInjector;
 import com.seibel.distanthorizons.core.world.AbstractDhWorld;
@@ -121,7 +120,6 @@ public class ClientApi
 	private static final long MIN_MS_BETWEEN_SPEED_CHECKS = 50;
 	
 	
-	private boolean isDevBuildMessagePrinted = false;
 	private boolean lowMemoryWarningPrinted = false;
 	private boolean highVanillaRenderDistanceWarningPrinted = false;
 	
@@ -849,23 +847,6 @@ public class ClientApi
 	//  probably put in a separate class
 	private void detectAndSendBootTimeWarnings()
 	{
-		// dev build
-		if (ModInfo.IS_DEV_BUILD 
-			&& !this.isDevBuildMessagePrinted 
-			&& MC_CLIENT.playerExists())
-		{
-			this.isDevBuildMessagePrinted = true;
-			this.lastSlowChatMessageSentMsTime = System.currentTimeMillis();
-			
-			// remind the user that this is a development build
-			String message =
-					MinecraftTextFormat.DARK_GREEN + "Distant Horizons: nightly/unstable build, version: [" + ModInfo.VERSION+"]." + MinecraftTextFormat.CLEAR_FORMATTING + "\n" +
-							"Issues may occur with this version.\n" +
-							"Here be dragons!\n";
-			MC_CLIENT.sendChatMessage(message);
-		}
-		
-		
 		// memory
 		if (this.chatMessageSentRecently()) return;
 		if (!this.lowMemoryWarningPrinted 
