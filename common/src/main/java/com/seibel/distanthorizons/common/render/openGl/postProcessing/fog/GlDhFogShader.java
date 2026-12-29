@@ -93,7 +93,7 @@ public class GlDhFogShader extends GlAbstractShaderRenderer
 	public int uHeightFogBaseHeight;
 	public int uHeightFogAppliesUp;
 	public int uHeightFogAppliesDown;
-	public int uUseSphericalFog;
+	public int uFogDistanceShape;
 	public int uHeightFogMixingMode;
 	public int uCameraBlockYPos;
 	
@@ -150,7 +150,7 @@ public class GlDhFogShader extends GlAbstractShaderRenderer
 		this.uHeightFogBaseHeight = this.shader.getUniformLocation("uHeightFogBaseHeight");
 		this.uHeightFogAppliesUp = this.shader.getUniformLocation("uHeightFogAppliesUp");
 		this.uHeightFogAppliesDown = this.shader.getUniformLocation("uHeightFogAppliesDown");
-		this.uUseSphericalFog = this.shader.getUniformLocation("uUseSphericalFog");
+		this.uFogDistanceShape = this.shader.getUniformLocation("uFogDistanceShape");
 		this.uHeightFogMixingMode = this.shader.getUniformLocation("uHeightFogMixingMode");
 		this.uCameraBlockYPos = this.shader.getUniformLocation("uCameraBlockYPos");
 			
@@ -197,7 +197,6 @@ public class GlDhFogShader extends GlAbstractShaderRenderer
 		boolean heightFogEnabled = 
 			heightFogMixingMode != EDhApiHeightFogMixMode.SPHERICAL 
 			&& heightFogMixingMode != EDhApiHeightFogMixMode.CYLINDRICAL;
-		boolean useSphericalFog = heightFogMixingMode == EDhApiHeightFogMixMode.SPHERICAL;
 		EDhApiHeightFogDirection heightFogDirection = this.fogRenderParams.getHeightFogDirection();
 		
 		this.shader.setUniform(this.uHeightFogStart, this.fogRenderParams.getHeightFogStartPercent());
@@ -213,7 +212,7 @@ public class GlDhFogShader extends GlAbstractShaderRenderer
 		this.shader.setUniform(this.uHeightBasedOnCamera, heightFogDirection.basedOnCamera);
 		this.shader.setUniform(this.uHeightFogAppliesUp, heightFogDirection.fogAppliesUp);
 		this.shader.setUniform(this.uHeightFogAppliesDown, heightFogDirection.fogAppliesDown);
-		this.shader.setUniform(this.uUseSphericalFog, useSphericalFog);
+		this.shader.setUniform(this.uFogDistanceShape, this.fogRenderParams.getFarFogDistanceShape().value);
 		this.shader.setUniform(this.uHeightFogMixingMode, heightFogMixingMode.value);
 		this.shader.setUniform(this.uCameraBlockYPos, (float)renderParams.exactCameraPosition.y);
 		

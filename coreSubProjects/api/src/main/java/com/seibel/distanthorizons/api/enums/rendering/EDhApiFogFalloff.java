@@ -22,7 +22,8 @@ package com.seibel.distanthorizons.api.enums.rendering;
 /**
  * LINEAR,				<br>
  * EXPONENTIAL, 		<br>
- * EXPONENTIAL_SQUARED 	<br>
+ * EXPONENTIAL_SQUARED, 	<br>
+ * SMOOTHSTEP 			<br>
  *
  * @author Leetom
  * @version 2024-11-09
@@ -32,7 +33,13 @@ public enum EDhApiFogFalloff
 {
 	LINEAR(0),
 	EXPONENTIAL(1),
-	EXPONENTIAL_SQUARED(2);
+	EXPONENTIAL_SQUARED(2),
+	/** 
+	 * Like {@link #LINEAR} but eased at both ends (t * t * (3 - 2 * t)), ignores 'density'.
+	 * This is the curve vanilla Minecraft (1.20.2+) and Sodium use for terrain fog. 
+	 * @since API 7.4.0
+	 */
+	SMOOTHSTEP(3);
 	
 	
 	/** 

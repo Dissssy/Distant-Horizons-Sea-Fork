@@ -19,6 +19,7 @@
 
 package com.seibel.distanthorizons.api.methods.events.sharedParameterObjects;
 
+import com.seibel.distanthorizons.api.enums.rendering.EDhApiFogDistanceShape;
 import com.seibel.distanthorizons.api.enums.rendering.EDhApiFogFalloff;
 import com.seibel.distanthorizons.api.enums.rendering.EDhApiHeightFogDirection;
 import com.seibel.distanthorizons.api.enums.rendering.EDhApiHeightFogMixMode;
@@ -51,6 +52,27 @@ public class DhApiFogRenderParam implements IDhApiEventParam
 	protected EDhApiFogFalloff farFogFalloff;
 	/** @see IDhApiFarFogConfig#farFogFalloff() */
 	public EDhApiFogFalloff getFarFogFalloff() { return this.farFogFalloff; }
+	
+	/** null means the shape comes from the height fog mixing mode, like DH has always done */
+	protected EDhApiFogDistanceShape farFogDistanceShape = null;
+	/**
+	 * How far fog measures distance. 
+	 * Unless an API user set it, this is {@link EDhApiFogDistanceShape#SPHERE} when the 
+	 * height fog mixing mode is {@link EDhApiHeightFogMixMode#SPHERICAL} 
+	 * and {@link EDhApiFogDistanceShape#HORIZONTAL} otherwise.
+	 * @since API 7.4.0
+	 */
+	public EDhApiFogDistanceShape getFarFogDistanceShape() 
+	{
+		if (this.farFogDistanceShape != null)
+		{
+			return this.farFogDistanceShape;
+		}
+		
+		return (this.heightFogMixingMode == EDhApiHeightFogMixMode.SPHERICAL) 
+			? EDhApiFogDistanceShape.SPHERE 
+			: EDhApiFogDistanceShape.HORIZONTAL;
+	}
 	
 	protected float farFogStartPercent;
 	/** @see IDhApiFarFogConfig#farFogStartDistance() */
@@ -141,6 +163,7 @@ public class DhApiFogRenderParam implements IDhApiEventParam
 			parent.heightFogMinThickness, parent.heightFogMaxThickness,
 			parent.heightFogDensity
 		);
+		this.farFogDistanceShape = parent.farFogDistanceShape;
 	}
 	public DhApiFogRenderParam(
 		Color fogColor,
