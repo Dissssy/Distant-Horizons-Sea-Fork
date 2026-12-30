@@ -180,6 +180,12 @@ public class BlazeDhTerrainRenderer implements IDhApiTerrainRenderer
 		EDhApiTerrainRenderPass renderPass,
 		IDhApiReadOnlyList<? extends IDhApiTerrainBufferContainer> bufferContainers)
 	{
+		if (renderPass == EDhApiTerrainRenderPass.WATER_DEPTH_MASK)
+		{
+			// only the OpenGL renderer supports the water depth mask
+			return;
+		}
+		
 		RenderParam renderEventParam = (RenderParam)apiRenderEventParam;
 		IProfilerWrapper profiler = renderEventParam.profiler;
 		boolean opaquePass = (renderPass != EDhApiTerrainRenderPass.TRANSPARENT);

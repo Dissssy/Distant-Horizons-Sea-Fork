@@ -284,6 +284,20 @@ public class Config
 						.addListener(ReloadLodsConfigEventHandler.DELAYED_INSTANCE)
 						.build();
 					
+					public static ConfigEntry<Boolean> waterDepthMask = new ConfigEntry.Builder<Boolean>()
+						.set(false)
+						.comment(""
+							+ "If true LOD water isn't drawn. \n"
+							+ "Its depth is drawn to a separate texture instead, \n"
+							+ "so another mod can draw its own water where the LOD water would be. \n"
+							+ "Does nothing useful by itself, it is meant to be turned on through the API. \n"
+							+ "\n"
+							+ "Needs transparency set to " + EDhApiTransparency.COMPLETE + ", \n"
+							+ "otherwise the ground under the water is missing. \n"
+							+ "Only supported by the OpenGL rendering engine without a shader pack. \n"
+							+ "")
+						.build();
+					
 					public static ConfigEntry<EDhApiLodShading> lodShading = new ConfigEntry.Builder<EDhApiLodShading>()
 						.set(EDhApiLodShading.AUTO)
 						.comment(""
@@ -1703,28 +1717,6 @@ public class Config
 					+ "Only visible block/biome changes are recorded in the database. \n"
 					+ "Hidden blocks (IE ores) are ignored.  \n"
 					+ "Expected Compression Ratio: 0.7\n"
-					+ "")
-				.build();
-			
-			public static ConfigEntry<Boolean> excludeWater = new ConfigEntry.Builder<Boolean>()
-				.set(false)
-				.comment(""
-					+ "If true water is left out of LOD data when it is built, \n"
-					+ "so LODs show the ground under it. \n"
-					+ "Water blocks become air and waterlogged blocks lose their water \n"
-					+ "(blocks that are always wet, like kelp and seagrass, become air). \n"
-					+ "\n"
-					+ "Applies on both the server and the client, before LODs are saved or sent. \n"
-					+ "Only affects new or updated LOD data, \n"
-					+ "delete existing LOD data to rebuild it. \n"
-					+ "")
-				.build();
-			
-			public static ConfigEntry<Integer> excludeWaterMaxY = new ConfigEntry.Builder<Integer>()
-				.setMinDefaultMax(Integer.MIN_VALUE, Integer.MAX_VALUE, Integer.MAX_VALUE)
-				.comment(""
-					+ "When excludeWater is true, only water at or below this block Y is left out. \n"
-					+ "Water above it, like lakes and rivers above sea level, stays in the LODs. \n"
 					+ "")
 				.build();
 			

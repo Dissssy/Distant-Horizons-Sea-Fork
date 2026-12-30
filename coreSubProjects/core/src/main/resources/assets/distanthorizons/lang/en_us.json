@@ -125,6 +125,10 @@
     "How quickly LODs drop off in quality.\n\nLarger numbers will improve how distant terrain looks\nbut will increase memory and GPU usage.",
   "distanthorizons.config.client.advanced.graphics.quality.transparency":
     "Transparency",
+  "distanthorizons.config.client.advanced.graphics.quality.waterDepthMask":
+    "Water Depth Mask",
+  "distanthorizons.config.client.advanced.graphics.quality.waterDepthMask.@tooltip":
+    "If true LOD water isn't drawn. \nIts depth is drawn to a separate texture instead, \nso another mod can draw its own water there. \n\nMeant to be turned on by other mods. \nNeeds Transparency set to Complete.",
   "distanthorizons.config.client.advanced.graphics.quality.lodShading":
     "LOD Shading",
   "distanthorizons.config.client.advanced.graphics.quality.lodShading.@tooltip":
@@ -708,14 +712,6 @@
     "Lossy World Compression",
   "distanthorizons.config.common.lodBuilding.worldCompression.@tooltip":
     "How should block data be compressed when creating LOD data? \nThis setting will only affect new or updated LOD data, \nany data already generated when this setting is changed will be \nunaffected until it is modified or re-loaded. \n\nMost Accurate: Merge Same Blocks \nHighest Compression: Visually Equal",
-  "distanthorizons.config.common.lodBuilding.excludeWater":
-    "Exclude Water",
-  "distanthorizons.config.common.lodBuilding.excludeWater.@tooltip":
-    "If true water is left out of new LOD data, \nso LODs show the ground under it. \nWaterlogged blocks lose their water, \nalways-wet blocks like kelp become air. \n\nApplies on the server and the client. \nDelete existing LOD data to rebuild it.",
-  "distanthorizons.config.common.lodBuilding.excludeWaterMaxY":
-    "Exclude Water Max Y",
-  "distanthorizons.config.common.lodBuilding.excludeWaterMaxY.@tooltip":
-    "When Exclude Water is on, only water at or below \nthis block Y is left out of LODs.",
   "distanthorizons.config.common.lodBuilding.databaseSyncMode":
     "Database Sync Mode",
   "distanthorizons.config.common.lodBuilding.databaseSyncMode.@tooltip":

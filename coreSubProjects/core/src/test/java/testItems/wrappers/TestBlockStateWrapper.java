@@ -3,7 +3,6 @@ package testItems.wrappers;
 import com.seibel.distanthorizons.api.enums.rendering.EDhApiTerrainRenderPass;
 import com.seibel.distanthorizons.core.enums.EDhDirection;
 import com.seibel.distanthorizons.core.wrapperInterfaces.block.IBlockStateWrapper;
-import com.seibel.distanthorizons.core.wrapperInterfaces.world.ILevelWrapper;
 
 import java.awt.*;
 
@@ -40,7 +39,6 @@ public class TestBlockStateWrapper implements IBlockStateWrapper
 	@Override public boolean allowApiTextureOverride() { return false; }
 	@Override public boolean allowApiModelOverride() { return false; }
 	@Override public EDhApiTerrainRenderPass getRenderPassOverride() { return null; }
-	@Override public IBlockStateWrapper getWithoutWater(ILevelWrapper levelWrapper) { return this; }
 	@Override public Color getMapColor() { return Color.MAGENTA; }
 	@Override public Color getBeaconTintColor() { return Color.MAGENTA; }
 	@Override public boolean renderTexture() { return true; }

@@ -28,6 +28,11 @@ uniform float uNoiseIntensity;
 uniform int uNoiseDropoff;
 uniform bool uDitherDhRendering;
 
+// water depth mask uniforms, see uWaterDrawMode in the vertex shader
+uniform int uWaterDrawMode;
+uniform sampler2D uOpaqueDepth;
+uniform bool uReverseDepth;
+
 
 // The random functions for diffrent dimentions
 float rand(float co) { return fract(sin(co*(91.3458)) * 47453.5453); }
@@ -116,6 +121,16 @@ vec2 blockFaceUv()
 
 void main()
 {
+    if (uWaterDrawMode == 2)
+    {
+        // only keep water in front of what's already drawn
+        float opaqueDepth = texelFetch(uOpaqueDepth, ivec2(gl_FragCoord.xy), 0).r;
+        if (uReverseDepth ? (gl_FragCoord.z <= opaqueDepth) : (gl_FragCoord.z >= opaqueDepth))
+        {
+            discard;
+        }
+    }
+    
     fragColor = vertexColor;
     
     if (vTextureTileId != 0u)

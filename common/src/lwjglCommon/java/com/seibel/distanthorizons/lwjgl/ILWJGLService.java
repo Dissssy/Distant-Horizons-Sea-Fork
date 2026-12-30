@@ -214,6 +214,8 @@ public interface ILWJGLService
 	//region
 	
 	int glGenFramebuffers();
+	void glDrawBuffer(int buffer);
+	void glReadBuffer(int buffer);
 	void glDeleteFramebuffers(int framebuffer);
 	void glBindFramebuffer(int target, int framebuffer);
 	int glCheckFramebufferStatus(int target);

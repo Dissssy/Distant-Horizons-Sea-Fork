@@ -72,6 +72,7 @@ public abstract class DhApiAfterOpaqueRenderEvent implements IDhApiEvent<DhApiAf
 		private int framebufferGlId;
 		private int colorTextureGlId;
 		private int depthTextureGlId;
+		private int waterDepthTextureGlId;
 		
 		
 		
@@ -80,7 +81,7 @@ public abstract class DhApiAfterOpaqueRenderEvent implements IDhApiEvent<DhApiAf
 		public void update(
 				DhApiRenderParam renderParam, 
 				DhApiFogRenderParam fogRenderParam, boolean fogEnabled, float fogDistanceInBlocks,
-				int framebufferGlId, int colorTextureGlId, int depthTextureGlId)
+				int framebufferGlId, int colorTextureGlId, int depthTextureGlId, int waterDepthTextureGlId)
 		{
 			this.renderParam = renderParam;
 			this.fogRenderParam = fogRenderParam;
@@ -89,6 +90,7 @@ public abstract class DhApiAfterOpaqueRenderEvent implements IDhApiEvent<DhApiAf
 			this.framebufferGlId = framebufferGlId;
 			this.colorTextureGlId = colorTextureGlId;
 			this.depthTextureGlId = depthTextureGlId;
+			this.waterDepthTextureGlId = waterDepthTextureGlId;
 		}
 		
 		
@@ -119,6 +121,16 @@ public abstract class DhApiAfterOpaqueRenderEvent implements IDhApiEvent<DhApiAf
 		public int getColorTextureGlId() { return this.colorTextureGlId; }
 		/** OpenGL name of DH's depth texture. -1 if not using OpenGL. */
 		public int getDepthTextureGlId() { return this.depthTextureGlId; }
+		/**
+		 * OpenGL name of the water depth texture, or -1 when 
+		 * {@link com.seibel.distanthorizons.api.interfaces.config.client.IDhApiGraphicsConfig#waterDepthMask()} is off
+		 * or isn't supported by the active renderer. <br><br>
+		 * 
+		 * The same size, format and depth convention as {@link #getDepthTextureGlId()}. 
+		 * Each frame it is cleared to the far depth ("no water") and then holds the depth of the nearest 
+		 * LOD water surface at every pixel where that water is in front of everything in DH's depth texture.
+		 */
+		public int getWaterDepthTextureGlId() { return this.waterDepthTextureGlId; }
 		
 		
 		

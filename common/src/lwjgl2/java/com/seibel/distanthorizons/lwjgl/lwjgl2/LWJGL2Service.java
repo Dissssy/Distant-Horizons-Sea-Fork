@@ -1055,6 +1055,12 @@ public class LWJGL2Service implements ILWJGLService
 	// ===================== FRAMEBUFFER OPERATIONS =====================
 	
 	@Override
+	public void glDrawBuffer(int buffer) { GL11.glDrawBuffer(buffer); }
+	
+	@Override
+	public void glReadBuffer(int buffer) { GL11.glReadBuffer(buffer); }
+	
+	@Override
 	public int glGenFramebuffers()
 	{
 		return GL30.glGenFramebuffers();

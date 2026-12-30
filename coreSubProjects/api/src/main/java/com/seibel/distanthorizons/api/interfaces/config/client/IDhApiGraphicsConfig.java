@@ -100,6 +100,18 @@ public interface IDhApiGraphicsConfig extends IDhApiConfigGroup
 	
 	IDhApiConfigValue<EDhApiTransparency> transparency();
 	
+	/**
+	 * If true DH draws no LOD water (quads whose material is {@link com.seibel.distanthorizons.api.enums.rendering.EDhApiBlockMaterial#WATER})
+	 * in any of its passes. Just before {@link com.seibel.distanthorizons.api.methods.events.abstractEvents.DhApiAfterOpaqueRenderEvent}
+	 * it draws that water's depth to a texture of its own instead, see
+	 * {@link com.seibel.distanthorizons.api.methods.events.abstractEvents.DhApiAfterOpaqueRenderEvent.EventParam#getWaterDepthTextureGlId()}. <br><br>
+	 * 
+	 * Needs {@link #transparency()} set to {@link EDhApiTransparency#COMPLETE},
+	 * otherwise the ground under the water is missing. <br>
+	 * Only supported by DH's own OpenGL terrain shader (not Blaze3D, not shader packs).
+	 */
+	IDhApiConfigValue<Boolean> waterDepthMask();
+	
 	/** Defines what blocks won't be rendered as LODs. */
 	IDhApiConfigValue<EDhApiBlocksToAvoid> blocksToAvoid();
 	

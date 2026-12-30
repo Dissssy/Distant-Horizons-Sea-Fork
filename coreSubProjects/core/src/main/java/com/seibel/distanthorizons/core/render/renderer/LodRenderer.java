@@ -310,6 +310,16 @@ public class LodRenderer implements IDebugRenderable
 					this.renderGenericObjects(renderParams, genericRegister, genericRenderer, false);
 				}
 				
+				// water depth for API users that draw their own water
+				DhApiRenderProxy.activeOpenGlDhWaterDepthTextureId = -1;
+				if (Config.Client.Advanced.Graphics.Quality.waterDepthMask.get()
+					// other mods' renderers don't know this pass
+					&& renderDefinition.isNativeRenderer())
+				{
+					profiler.popPush("LOD Water Depth Mask");
+					this.renderTerrain(terrainRenderer, renderBufferHandler, renderParams, EDhApiTerrainRenderPass.WATER_DEPTH_MASK);
+				}
+				
 				// API rendering between the opaque and transparent/fog passes
 				profiler.popPush("API after opaque");
 				AFTER_OPAQUE_EVENT_PARAM.update(
@@ -318,7 +328,8 @@ public class LodRenderer implements IDebugRenderable
 					Config.Client.Advanced.Graphics.Quality.lodChunkRenderDistanceRadius.get() * LodUtil.CHUNK_WIDTH,
 					DhApiRenderProxy.activeOpenGlDhFramebufferId,
 					DhApiRenderProxy.activeOpenGlDhColorTextureId,
-					DhApiRenderProxy.activeOpenGlDhDepthTextureId);
+					DhApiRenderProxy.activeOpenGlDhDepthTextureId,
+					DhApiRenderProxy.activeOpenGlDhWaterDepthTextureId);
 				ApiEventInjector.INSTANCE.fireAllEvents(DhApiAfterOpaqueRenderEvent.class, AFTER_OPAQUE_EVENT_PARAM);
 				
 				// combined pass transparent rendering

@@ -12,4 +12,9 @@ public enum EDhApiTerrainRenderPass
 	/** opaque quads drawn after SSAO */
 	OPAQUE_WITHOUT_SSAO,
 	TRANSPARENT,
+	/** 
+	 * Only water quads, from both the opaque and transparent buffers, depth only,
+	 * into the water depth texture. Renderers that don't support it draw nothing.
+	 */
+	WATER_DEPTH_MASK,
 }

@@ -64,6 +64,21 @@ public class GlDhTerrainRenderer implements IDhApiTerrainRenderer
 		this.getTerrainShaderProgram();
 		
 		this.terrainShaderProgram.tryInit();
+		
+		if (renderPass == EDhApiTerrainRenderPass.WATER_DEPTH_MASK)
+		{
+			// a shader pack's program doesn't know how to draw only water
+			if (GlDhMetaRenderer.INSTANCE.shaderProgramForThisFrame != this.terrainShaderProgram)
+			{
+				return;
+			}
+			
+			GlDhMetaRenderer.INSTANCE.beginWaterDepthMask(renderEventParam);
+			this.terrainShaderProgram.render(renderEventParam, renderPass, bufferContainers);
+			GlDhMetaRenderer.INSTANCE.endWaterDepthMask();
+			return;
+		}
+		
 		this.terrainShaderProgram.render(renderEventParam, renderPass, bufferContainers);
 	}
 	
