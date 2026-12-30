@@ -256,6 +256,9 @@ public class DhApiRenderProxy implements IDhApiRenderProxy
 			: DhApiResult.createSuccess(activeFramebuffer);
 	}
 	
+	/** -1 when the water depth mask wasn't drawn this frame */
+	public static int activeOpenGlDhWaterDepthTextureId = -1;
+	
 	public static int activeOpenGlDhDepthTextureId = -1;
 	@Override
 	public DhApiResult<Integer> getDhDepthTextureGlId()

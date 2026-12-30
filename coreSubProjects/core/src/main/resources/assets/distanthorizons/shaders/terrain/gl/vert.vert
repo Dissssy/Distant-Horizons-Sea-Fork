@@ -28,6 +28,11 @@ uniform float uFrameMod8;
 uniform float uViewWidth;
 uniform float uViewHeight;
 
+// 0 = draw everything, 1 = skip water, 2 = only water
+uniform int uWaterDrawMode;
+// the same as EDhApiBlockMaterial.WATER
+const uint DH_WATER_MATERIAL = 12u;
+
 // fraction of their distance flat models are pulled toward the camera
 const float FLAT_MODEL_PULL = 0.001;
 
@@ -62,6 +67,16 @@ vec2 TAAJitter(vec2 coord, float w)
 void main()
 {
     DhVertex vertex = dh_decodeVertex(gl_VertexID);
+    
+    bool isWater = (vertex.material == DH_WATER_MATERIAL);
+    if ((uWaterDrawMode == 1 && isWater)
+        || (uWaterDrawMode == 2 && !isWater))
+    {
+        // all of the quad's vertices land on the same point outside the view, so nothing is drawn
+        gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+        return;
+    }
+    
     vec3 position = vertex.position;
     vModelUv = vertex.modelUv;
     vUsesModelUv = vertex.flags & DH_MODEL_UV_FLAG;

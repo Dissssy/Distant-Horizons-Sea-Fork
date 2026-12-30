@@ -1,5 +1,6 @@
 package com.seibel.distanthorizons.common.render.openGl;
 
+import com.seibel.distanthorizons.common.render.openGl.terrain.GlDhTerrainShaderProgram;
 import com.seibel.distanthorizons.api.enums.config.EDhApiDepthDirection;
 import com.seibel.distanthorizons.api.enums.rendering.EDhApiRenderPass;
 import com.seibel.distanthorizons.api.interfaces.override.rendering.IDhApiFramebuffer;
@@ -70,6 +71,9 @@ public class GlDhMetaRenderer implements IDhApiMetaRenderer
 	@Nullable
 	private GlDhColorTexture nullableColorTexture;
 	private GlDhDepthTexture depthTexture;
+	/** depth only, holds the LOD water's depth when the water depth mask is on */
+	private GlDhFramebuffer waterDepthFramebuffer;
+	private GlDhDepthTexture waterDepthTexture;
 	/**
 	 * If true the {@link GlDhMetaRenderer#framebuffer} is the same as MC's.
 	 * This should only be true in the case of Optifine so LODs won't be overwritten when shaders are enabled.
@@ -367,6 +371,23 @@ public class GlDhMetaRenderer implements IDhApiMetaRenderer
 		IDhApiFramebuffer framebufferOverride = OverrideInjector.INSTANCE.get(IDhApiFramebuffer.class);
 		
 		
+		// water depth mask, the same size and format as the depth texture
+		if (this.waterDepthFramebuffer == null)
+		{
+			this.waterDepthFramebuffer = new GlDhFramebuffer();
+		}
+		GlDhDepthTexture oldWaterDepthTexture = this.waterDepthTexture;
+		this.waterDepthTexture = new GlDhDepthTexture(this.textureWidth, this.textureHeight, EGlDhDepthBufferFormat.DEPTH32F);
+		this.waterDepthFramebuffer.addDepthAttachment(this.waterDepthTexture.getTextureId(), EGlDhDepthBufferFormat.DEPTH32F.isCombinedStencil());
+		// there's no color attachment
+		LWJGL.glDrawBuffer(GL11.GL_NONE);
+		LWJGL.glReadBuffer(GL11.GL_NONE);
+		if (oldWaterDepthTexture != null)
+		{
+			oldWaterDepthTexture.destroy();
+		}
+		
+		
 		GlDhDepthTexture oldDepthTexture = this.depthTexture;
 		this.depthTexture = new GlDhDepthTexture(this.textureWidth, this.textureHeight, EGlDhDepthBufferFormat.DEPTH32F);
 		this.framebuffer.addDepthAttachment(this.depthTexture.getTextureId(), EGlDhDepthBufferFormat.DEPTH32F.isCombinedStencil());
@@ -522,6 +543,51 @@ public class GlDhMetaRenderer implements IDhApiMetaRenderer
 			LWJGL.glClear(GL11.GL_COLOR_BUFFER_BIT | GL11.GL_DEPTH_BUFFER_BIT);
 		}
 		
+	}
+	
+	//endregion
+	
+	
+	
+	//==================//
+	// water depth mask //
+	//==================//
+	//region
+	
+	/** 
+	 * Binds and clears the water depth framebuffer and sets the depth state for drawing into it.
+	 * Call {@link #endWaterDepthMask()} when done.
+	 */
+	public void beginWaterDepthMask(DhApiRenderParam renderParams)
+	{
+		this.waterDepthFramebuffer.bind();
+		
+		boolean forwardZ = (renderParams.renderDefinition.getDepthDirection() == EDhApiDepthDirection.FORWARD_Z);
+		GLMC.disableBlend();
+		GLMC.enableDepthTest();
+		GLMC.glDepthFunc(forwardZ ? GL11.GL_LESS : GL11.GL_GREATER);
+		GLMC.enableDepthMask();
+		
+		// far depth means "no water"
+		LWJGL.glClearDepth(renderParams.renderDefinition.getDepthDirection().farDepth);
+		LWJGL.glClear(GL11.GL_DEPTH_BUFFER_BIT);
+		
+		// the terrain shader tests against the opaque depth itself, since it isn't this framebuffer's
+		GLMC.glActiveTexture(GL13.GL_TEXTURE0 + GlDhTerrainShaderProgram.GL_OPAQUE_DEPTH_BOUND_INDEX);
+		GLMC.glBindTexture(this.activeDepthTextureId);
+		GLMC.glActiveTexture(GL13.GL_TEXTURE0);
+	}
+	
+	/** Goes back to DH's framebuffer and publishes the water depth texture. */
+	public void endWaterDepthMask()
+	{
+		GLMC.glActiveTexture(GL13.GL_TEXTURE0 + GlDhTerrainShaderProgram.GL_OPAQUE_DEPTH_BOUND_INDEX);
+		GLMC.glBindTexture(0);
+		GLMC.glActiveTexture(GL13.GL_TEXTURE0);
+		
+		GLMC.glBindFramebuffer(GL30.GL_FRAMEBUFFER, this.activeFramebufferId);
+		
+		DhApiRenderProxy.activeOpenGlDhWaterDepthTextureId = this.waterDepthTexture.getTextureId();
 	}
 	
 	//endregion

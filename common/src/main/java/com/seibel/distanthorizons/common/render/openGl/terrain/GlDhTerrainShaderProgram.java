@@ -1,5 +1,6 @@
 package com.seibel.distanthorizons.common.render.openGl.terrain;
 
+import com.seibel.distanthorizons.api.enums.config.EDhApiDepthDirection;
 import com.seibel.distanthorizons.api.enums.rendering.EDhApiTerrainRenderPass;
 import com.seibel.distanthorizons.api.enums.rendering.EDhApiTerrainVertexFormat;
 import com.seibel.distanthorizons.api.interfaces.override.rendering.IDhApiShaderProgram;
@@ -56,6 +57,13 @@ public class GlDhTerrainShaderProgram extends GlShaderProgram implements IDhApiS
 	
 	/** texture unit quad records are bound to */
 	public static final int GL_RECORD_BOUND_INDEX = 4;
+	/** DH's depth texture, only bound while drawing the water depth mask */
+	public static final int GL_OPAQUE_DEPTH_BOUND_INDEX = 6;
+	
+	/** values of uWaterDrawMode */
+	private static final int WATER_DRAW_MODE_ALL = 0;
+	private static final int WATER_DRAW_MODE_SKIP_WATER = 1;
+	private static final int WATER_DRAW_MODE_ONLY_WATER = 2;
 	
 	private static final DhVec3f MODEL_POS = new DhVec3f();
 	/** single event object used to reduce GC pressure */
@@ -108,6 +116,11 @@ public class GlDhTerrainShaderProgram extends GlShaderProgram implements IDhApiS
 	
 	// Debug Uniform
 	public int uIsWhiteWorld = -1;
+	
+	// water depth mask uniforms
+	public int uWaterDrawMode = -1;
+	public int uOpaqueDepth = -1;
+	public int uReverseDepth = -1;
 	
 	//endregion
 	
@@ -162,6 +175,10 @@ public class GlDhTerrainShaderProgram extends GlShaderProgram implements IDhApiS
 		
 		// Debug Uniform
 		this.uIsWhiteWorld = this.getUniformLocation("uIsWhiteWorld");
+		
+		this.uWaterDrawMode = this.getUniformLocation("uWaterDrawMode");
+		this.uOpaqueDepth = this.getUniformLocation("uOpaqueDepth");
+		this.uReverseDepth = this.getUniformLocation("uReverseDepth");
 		
 		
 		this.noOffsetVao = createVao(EDhApiTerrainVertexFormat.POS_META_COLOR_MATERIAL_NORMAL_TEXTURE);
@@ -326,6 +343,10 @@ public class GlDhTerrainShaderProgram extends GlShaderProgram implements IDhApiS
 		this.setUniform(this.uNoiseIntensity, Config.Client.Advanced.Graphics.NoiseTexture.noiseIntensity.get());
 		this.setUniform(this.uNoiseDropoff, Config.Client.Advanced.Graphics.NoiseTexture.noiseDropoff.get());
 		
+		// water depth mask, the draw mode is set per pass in render()
+		this.setUniform(this.uOpaqueDepth, GL_OPAQUE_DEPTH_BOUND_INDEX);
+		this.setUniform(this.uReverseDepth, renderParameters.renderDefinition.getDepthDirection() != EDhApiDepthDirection.FORWARD_Z);
+		
 		// Debug
 		this.setUniform(this.uIsWhiteWorld, Config.Client.Advanced.Debugging.enableWhiteWorld.get());
 		
@@ -362,7 +383,25 @@ public class GlDhTerrainShaderProgram extends GlShaderProgram implements IDhApiS
 		RenderParam renderEventParam, EDhApiTerrainRenderPass renderPass,
 		IDhApiReadOnlyList<? extends IDhApiTerrainBufferContainer> bufferContainers)
 	{
+		boolean waterMaskPass = (renderPass == EDhApiTerrainRenderPass.WATER_DEPTH_MASK);
 		boolean opaquePass = (renderPass != EDhApiTerrainRenderPass.TRANSPARENT);
+		
+		// only DH's own program knows the water draw mode
+		if (GlDhMetaRenderer.INSTANCE.shaderProgramForThisFrame == this)
+		{
+			int waterDrawMode = WATER_DRAW_MODE_ALL;
+			if (waterMaskPass)
+			{
+				waterDrawMode = WATER_DRAW_MODE_ONLY_WATER;
+			}
+			else if (Config.Client.Advanced.Graphics.Quality.waterDepthMask.get())
+			{
+				waterDrawMode = WATER_DRAW_MODE_SKIP_WATER;
+			}
+			
+			super.bind();
+			this.setUniform(this.uWaterDrawMode, waterDrawMode);
+		}
 		
 		//=======================//
 		// debug wireframe setup //
@@ -458,58 +497,11 @@ public class GlDhTerrainShaderProgram extends GlShaderProgram implements IDhApiS
 						? apiBufferContainer.getVboWithoutSsaoWrappers() 
 						: apiBufferContainer.getVboOpaqueWrappers();
 				}
-				for (int vboIndex = 0; vboIndex < vertexBuffers.length; vboIndex++)
+				this.drawVertexBuffers(vertexBuffers, bindQuadRecords);
+				if (waterMaskPass)
 				{
-					GLVertexBuffer vbo = (GLVertexBuffer) vertexBuffers[vboIndex];
-					if (vbo == null)
-					{
-						continue;
-					}
-					
-					
-					// for lock information please view the lock's javadocs
-					long vboReadStamp = vbo.renderStampLock.readLock();
-					long iboReadStamp = vbo.getQuadIBO().renderStampLock.readLock();
-					try
-					{
-						// don't render empty sections
-						if (vbo.getVertexCount() == 0)
-						{
-							continue;
-						}
-						
-						// don't render deleted VBOs (this will crash the driver/game)
-						if (vbo.getId() == 0
-							|| vbo.getQuadIBO().getId() == 0)
-						{
-							continue;
-						}
-						
-						// 4 vertices per face, but 6 indices (IE 2 triangles) per face, aka need to multiply by 1.5
-						int indexCount = (int) (vbo.getVertexCount() * 1.5);
-						
-						vbo.bind();
-						vbo.getQuadIBO().bind();
-						
-						GlDhMetaRenderer.INSTANCE.shaderProgramForThisFrame.bindVertexBuffer(vbo.getId());
-						if (bindQuadRecords)
-						{
-							LWJGL.glActiveTexture(GL13.GL_TEXTURE0 + GL_RECORD_BOUND_INDEX);
-							LWJGL.glBindTexture(GL11.GL_TEXTURE_2D, vbo.getRecordTextureId());
-						}
-						LWJGL.glDrawElements(
-							GL11.GL_TRIANGLES,
-							indexCount,
-							vbo.getQuadIBO().getGlType(), 0);
-						
-						vbo.unbind();
-						vbo.getQuadIBO().unbind();
-					}
-					finally
-					{
-						vbo.renderStampLock.unlock(vboReadStamp);
-						vbo.getQuadIBO().renderStampLock.unlock(iboReadStamp);
-					}
+					// water is in the transparent buffers, or the opaque ones (drawn above) if the LOD was built without transparency
+					this.drawVertexBuffers(apiBufferContainer.getVboTransparentWrappers(), bindQuadRecords);
 				}
 			}
 		}
@@ -543,6 +535,63 @@ public class GlDhTerrainShaderProgram extends GlShaderProgram implements IDhApiS
 			GLMC.glBlendFuncSeparate(GL11.GL_SRC_ALPHA, GL11.GL_ONE, GL11.GL_ONE, GL11.GL_ZERO);
 		}
 		#endif
+	}
+	
+	private void drawVertexBuffers(IDhApiVertexBufferWrapper[] vertexBuffers, boolean bindQuadRecords)
+	{
+		for (int vboIndex = 0; vboIndex < vertexBuffers.length; vboIndex++)
+		{
+			GLVertexBuffer vbo = (GLVertexBuffer) vertexBuffers[vboIndex];
+			if (vbo == null)
+			{
+				continue;
+			}
+		
+		
+			// for lock information please view the lock's javadocs
+			long vboReadStamp = vbo.renderStampLock.readLock();
+			long iboReadStamp = vbo.getQuadIBO().renderStampLock.readLock();
+			try
+			{
+				// don't render empty sections
+				if (vbo.getVertexCount() == 0)
+				{
+					continue;
+				}
+			
+				// don't render deleted VBOs (this will crash the driver/game)
+				if (vbo.getId() == 0
+					|| vbo.getQuadIBO().getId() == 0)
+				{
+					continue;
+				}
+			
+				// 4 vertices per face, but 6 indices (IE 2 triangles) per face, aka need to multiply by 1.5
+				int indexCount = (int) (vbo.getVertexCount() * 1.5);
+			
+				vbo.bind();
+				vbo.getQuadIBO().bind();
+			
+				GlDhMetaRenderer.INSTANCE.shaderProgramForThisFrame.bindVertexBuffer(vbo.getId());
+				if (bindQuadRecords)
+				{
+					LWJGL.glActiveTexture(GL13.GL_TEXTURE0 + GL_RECORD_BOUND_INDEX);
+					LWJGL.glBindTexture(GL11.GL_TEXTURE_2D, vbo.getRecordTextureId());
+				}
+				LWJGL.glDrawElements(
+					GL11.GL_TRIANGLES,
+					indexCount,
+					vbo.getQuadIBO().getGlType(), 0);
+			
+				vbo.unbind();
+				vbo.getQuadIBO().unbind();
+			}
+			finally
+			{
+				vbo.renderStampLock.unlock(vboReadStamp);
+				vbo.getQuadIBO().renderStampLock.unlock(iboReadStamp);
+			}
+		}
 	}
 	
 	//endregion

@@ -20,11 +20,9 @@
 package com.seibel.distanthorizons.core.api.external.methods.config;
 
 import com.seibel.distanthorizons.api.interfaces.config.IDhApiConfig;
-import com.seibel.distanthorizons.api.interfaces.config.both.IDhApiLodBuildingConfig;
 import com.seibel.distanthorizons.api.interfaces.config.both.IDhApiWorldGenerationConfig;
 import com.seibel.distanthorizons.api.interfaces.config.client.*;
 import com.seibel.distanthorizons.core.api.external.methods.config.client.*;
-import com.seibel.distanthorizons.core.api.external.methods.config.common.DhApiLodBuildingConfig;
 import com.seibel.distanthorizons.core.api.external.methods.config.common.DhApiWorldGenerationConfig;
 
 public class DhApiConfig implements IDhApiConfig
@@ -39,8 +37,6 @@ public class DhApiConfig implements IDhApiConfig
 	public IDhApiGraphicsConfig graphics() { return DhApiGraphicsConfig.INSTANCE; }
 	@Override
 	public IDhApiWorldGenerationConfig worldGenerator() { return DhApiWorldGenerationConfig.INSTANCE; }
-	@Override
-	public IDhApiLodBuildingConfig lodBuilding() { return DhApiLodBuildingConfig.INSTANCE; }
 	@Override
 	public IDhApiMultiplayerConfig multiplayer() { return DhApiMultiplayerConfig.INSTANCE; }
 	@Override
